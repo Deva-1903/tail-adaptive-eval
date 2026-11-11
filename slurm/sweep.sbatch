@@ -3,8 +3,8 @@
 #SBATCH --job-name=tailsim
 #SBATCH --partition=cpu-preempt
 #SBATCH --cpus-per-task=1
-#SBATCH --mem=4G
-#SBATCH --time=01:00:00
+#SBATCH --mem=2G
+#SBATCH --time=00:20:00
 #SBATCH --output=logs/%x_%A_%a.out
 #SBATCH --requeue
 set -euo pipefail
