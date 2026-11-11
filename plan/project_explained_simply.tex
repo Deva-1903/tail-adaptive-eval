@@ -1,0 +1,634 @@
+\documentclass[11pt]{article}
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage[letterpaper,margin=1in,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xcolor}
+\usepackage{framed}
+\usepackage{booktabs,tabularx,longtable,array}
+\usepackage{enumitem}
+\usepackage{titlesec}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{float}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,calc}
+\usepackage[colorlinks=true,linkcolor=tedge,urlcolor=tedge,citecolor=tedge]{hyperref}
+
+\definecolor{tbg}{RGB}{234,241,251}\definecolor{tedge}{RGB}{31,78,145}
+\definecolor{ebg}{RGB}{232,245,235}\definecolor{eedge}{RGB}{28,115,58}
+\definecolor{wbg}{RGB}{253,240,228}\definecolor{wedge}{RGB}{185,85,15}
+\definecolor{qbg}{RGB}{243,243,243}\definecolor{qedge}{RGB}{85,85,85}
+\definecolor{pbg}{RGB}{244,236,250}\definecolor{pedge}{RGB}{105,45,145}
+\definecolor{danger}{RGB}{200,30,30}
+
+\newcommand{\mkbox}[3]{%
+\newenvironment{#1}[1]{%
+  \def\FrameCommand{{\color{#3}\vrule width 2.5pt}\fboxsep=6pt\colorbox{#2}}%
+  \MakeFramed{\advance\hsize-\width\FrameRestore}%
+  \noindent{\color{#3}\bfseries ##1}\par\smallskip}%
+ {\endMakeFramed}}
+\mkbox{plain}{tbg}{tedge}     % in plain words
+\mkbox{example}{ebg}{eedge}   % example with numbers
+\mkbox{careful}{wbg}{wedge}   % careful!
+\mkbox{decoder}{qbg}{qedge}   % formula decoder
+\mkbox{pilot}{pbg}{pedge}     % early evidence
+
+\newcommand{\Prob}{\mathbb{P}}
+\newcommand{\eps}{\varepsilon}
+\newcommand{\Qh}{\widehat{Q}}
+\newcommand{\Sh}{\widehat{S}}
+
+\titleformat{\section}{\Large\bfseries\color{tedge}}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\large\bfseries}{\thesubsection}{0.6em}{}
+\pagestyle{fancy}\fancyhf{}
+\lhead{\small Our CS 690S project, explained simply}\rhead{\small Anand \& Parthasarathy}\cfoot{\thepage}
+\setlist{itemsep=2pt,topsep=3pt}
+\setlength{\parskip}{5pt}\setlength{\parindent}{0pt}
+\setlength{\emergencystretch}{3em}
+
+\begin{document}
+
+\begin{center}
+{\LARGE\bfseries\color{tedge} Catching Rare Dangers Before Launch}\\[6pt]
+{\large Our CS 690S AI Alignment project, explained so a first-year student can follow it}\\[8pt]
+Deva Anand \quad Kaushik Parthasarathy \quad$\cdot$\quad November 2026\\[2pt]
+{\small Project title: \emph{When Does Adaptive Evaluation Improve Extreme-Tail Safety Forecasting?}}
+\end{center}
+
+\begin{plain}{The whole project in one paragraph}
+Before a company releases an AI system, it tests it, but only on a few hundred examples, because careful testing is expensive. After release, the system will face \emph{millions} of requests. A rare kind of request (say, 2 in every 10,000) might make the system do something harmful. If you test 500 random examples, you will usually see \emph{none} of that rare kind, so your test results make the system look safer than it is. The standard forecasting method then predicts a much lower risk than the truth. \textbf{Our idea:} use a cheap, imperfect automatic checker to point us towards suspicious-looking examples, test those more often, and then \emph{mathematically correct} for having picked them on purpose, so the final risk estimate is still fair. We will find out, with a careful simulation, \emph{when} this helps and when it backfires.
+\end{plain}
+
+\textbf{How this document is organised.}
+\begin{enumerate}[label=\arabic*.]
+\item \S\ref{sec:topics}: the list of \textbf{all the theory topics} involved, each in plain words, with a suggested learning order.
+\item \S\ref{sec:toolkit}: a small \textbf{math toolkit} (logs, $e$, sums, straight lines). Skip it if you know these.
+\item \S\ref{sec:setting}: the \textbf{setting}, told as a story with numbers.
+\item \S\ref{sec:problem}: the \textbf{existing method and its problem}.
+\item \S\ref{sec:solution}: \textbf{our plan to solve it}, step by step.
+\item \S\ref{sec:experiment}--\S\ref{sec:pilot}: \textbf{how we will test} the plan, and what an early trial run suggests.
+\item \S\ref{sec:alignment}--\S\ref{sec:summary}: why it matters for AI safety, a one-page summary, and a glossary.
+\end{enumerate}
+Coloured boxes: \textcolor{tedge}{\textbf{blue}} = the idea in plain words; \textcolor{eedge}{\textbf{green}} = an example with real numbers; \textcolor{qedge}{\textbf{grey}} = a formula decoded symbol by symbol; \textcolor{wedge}{\textbf{orange}} = a common trap.
+
+\tableofcontents
+\newpage
+
+% ==========================================================
+\section{The topics we need to learn}
+\label{sec:topics}
+Here is every theory idea the project uses. You do \emph{not} need all of them on day one. Follow the learning path in Figure~\ref{fig:path}. The last column says where in this document the idea is explained.
+
+{\small\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}p{0.19\textwidth}p{0.35\textwidth}p{0.31\textwidth}p{0.07\textwidth}@{}}
+\toprule
+\textbf{Topic} & \textbf{In plain words} & \textbf{Why our project needs it} & \textbf{Where}\\\midrule
+\endhead
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} A. Probability basics}}\\
+Probability & How often something happens in the long run, as a fraction between 0 and 1. & Every risk number we compute is a probability. & \S\ref{sec:toolkit}\\
+Random variable \& distribution & A quantity that changes from case to case (a request's risk score), and the pattern of how often each value occurs. & The risk scores of requests follow a distribution. & \S\ref{sec:setting}\\
+Average and spread & The typical value, and how far values usually stray from it. & Used to judge methods: how wrong they are on average, and how much they wobble. & \S\ref{sec:experiment}\\[3pt]
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} B. Tails: the rare, extreme end of a distribution}}\\
+``Fraction above'' (survival function) & The share of cases whose score is above a level $s$. & Risk is about how many requests score dangerously high. & \S\ref{sec:setting}\\
+Quantile / ``one-in-$N$'' level & The score that only 1 in $N$ cases exceed (like the top-1\% cutoff). & This is the number we want to forecast. & \S\ref{sec:setting}\\
+Mixtures & A population made of two groups mixed together (ordinary + rare dangerous). & Our world has a common harmless group and a rare harmful group. & \S\ref{sec:setting}\\
+Rare-event counting & The chance of seeing a rare thing at least once in $m$ tries. & Explains why random testing misses the rare group 90\% of the time. & \S\ref{sec:problem}\\[3pt]
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} C. Extremes and sorting}}\\
+Order statistics & Sort your sample; look at the 1st, 2nd, 3rd \dots\ largest. & The existing method only uses the 10 largest test scores. & \S\ref{sec:problem}\\
+Plotting positions & A rule of thumb for ``how rare'' the $j$-th largest of $m$ values is: about $j/(m+1)$. & Turns sorted scores into points on a graph. & \S\ref{sec:problem}\\
+Exponential tails & Each extra unit of score makes a case a fixed number of times rarer. & The reason the existing method draws a \emph{straight line}. & \S\ref{sec:problem}\\
+Extreme value theory & The branch of statistics about maxima and tails (floods, crashes, record heat). & The existing method is a simple extreme-value forecaster. & \S\ref{sec:problem}\\
+Tail shape (curvature) & Whether the tail thins out faster or slower than a straight line predicts. & Explains when the forecast is too high or too low. & \S\ref{sec:problem}\\[3pt]
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} D. Lines, logs, and extrapolation}}\\
+Logarithms and log scale & A scale where ``1 in 10, 1 in 100, 1 in 1000'' are evenly spaced. & Rare probabilities only make sense on a log scale. & \S\ref{sec:toolkit}\\
+Least-squares line fitting & Drawing the straight line that sits closest to a cloud of points. & The forecast comes from a fitted line. & \S\ref{sec:toolkit}\\
+Extrapolation & Extending a pattern beyond the data you have, which is risky. & We forecast 1-in-10,000 levels from 500 tests. & \S\ref{sec:problem}\\[3pt]
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} E. Sampling and estimation}}\\
+Random sampling & Picking test cases fairly, each equally likely. & The standard way of testing, our ``baseline''. & \S\ref{sec:problem}\\
+Estimator, bias, error & A recipe that turns data into a guess; bias = consistently too high or too low. & We compare three recipes. & \S\ref{sec:experiment}\\
+Selection bias & Getting a distorted picture because of \emph{how} you chose your sample. & Why ``just test suspicious cases'' gives wrong answers. & \S\ref{sec:solution}\\
+Importance sampling and weights & Deliberately over-sample some cases, then count each one less, to stay fair. & The heart of our solution. & \S\ref{sec:solution}\\
+Defensive mixing & Spend part of the budget at random as insurance against a bad guide. & Protects us when the cheap checker is wrong. & \S\ref{sec:solution}\\
+Support (``you can't learn about what you never look at'') & A method only works if every case has \emph{some} chance of being picked. & Why we keep some random testing. & \S\ref{sec:solution}\\
+Effective sample size & How many ``fair random tests'' your weighted sample is worth. & A health check for the weights. & \S\ref{sec:experiment}\\
+Adaptive sampling & Changing how you pick as you learn from earlier tests. & An optional upgrade to our method. & \S\ref{sec:solution}\\[3pt]
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} F. Proxies and oversight}}\\
+Proxy vs gold label & A cheap, rough measurement vs an expensive, careful one. & The cheap checker guides us, and careful grading gives the truth. & \S\ref{sec:setting}\\
+Goodhart's law & ``When a measure becomes a target, it stops being a good measure.'' & The cheap checker is a guide, never the answer. & \S\ref{sec:alignment}\\[3pt]
+\multicolumn{4}{@{}l}{\textbf{\color{tedge} G. Running a fair experiment}}\\
+Simulation with known truth & Build a fake world where you know the right answer, then grade methods. & How we test our idea. & \S\ref{sec:experiment}\\
+Paired comparison & Test all methods on exactly the same cases. & Makes differences between methods clear. & \S\ref{sec:experiment}\\
+RMSE and under-prediction rate & ``Typical size of the mistake'' and ``how often we guessed too low''. & Our scorecard. & \S\ref{sec:experiment}\\
+Confidence intervals & A range that shows how sure we are about a result. & To claim one method is really better. & \S\ref{sec:experiment}\\
+\bottomrule
+\end{longtable}
+}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.42cm and 0.38cm,
+  st/.style={draw=tedge, fill=tbg, rounded corners=3pt, align=center, font=\scriptsize, text width=2.45cm, minimum height=1.15cm},
+  >=Stealth]
+\node[st] (a) {\textbf{1} Probability\\ basics};
+\node[st,right=of a] (b) {\textbf{2} Distributions \&\\ ``fraction above''};
+\node[st,right=of b] (c) {\textbf{3} Quantiles \&\\ the one-in-$N$ level};
+\node[st,right=of c] (d) {\textbf{4} Mixtures \&\\ rare events};
+\node[st,right=of d] (e) {\textbf{5} Sorting \&\\ extremes};
+\node[st,below=of e, fill=ebg, draw=eedge] (f) {\textbf{6} Logs \&\\ straight-line fits};
+\node[st,left=of f, fill=ebg, draw=eedge] (g) {\textbf{7} Extrapolation\\ \& its dangers};
+\node[st,left=of g, fill=wbg, draw=wedge] (h) {\textbf{8} Sampling, bias\\ \& error};
+\node[st,left=of h, fill=wbg, draw=wedge] (i) {\textbf{9} Importance\\ sampling \& weights};
+\node[st,left=of i, fill=pbg, draw=pedge] (j) {\textbf{10} Fair\\ experiments};
+\draw[->] (a)--(b); \draw[->] (b)--(c); \draw[->] (c)--(d); \draw[->] (d)--(e);
+\draw[->] (e)--(f); \draw[->] (f)--(g); \draw[->] (g)--(h); \draw[->] (h)--(i); \draw[->] (i)--(j);
+\end{tikzpicture}
+\caption{Suggested learning path. Blue boxes describe the \emph{problem world}; green boxes are the \emph{existing method}; orange boxes are \emph{our solution}; purple is \emph{how we test it}.}
+\label{fig:path}
+\end{figure}
+
+% ==========================================================
+\section{A small math toolkit}
+\label{sec:toolkit}
+\begin{plain}{Probability is just a long-run fraction}
+$\Prob(\text{event})$ means ``what fraction of the time the event happens if we repeat the situation many, many times''. A fair coin gives $\Prob(\text{heads})=0.5$. If 2 in every 10{,}000 requests are dangerous, then for a randomly chosen request $\Prob(\text{dangerous})=2/10{,}000=0.0002$.
+\end{plain}
+
+\textbf{Sums.} $\sum_{i=1}^{n}x_i$ means $x_1+x_2+\dots+x_n$. The \textbf{average} is $\frac1n\sum_i x_i$.
+
+\textbf{The counting trick.} Write $[\,\text{condition}\,]$ to mean 1 if the condition is true and 0 if it is false. Then
+\[
+\text{fraction of scores above } s \;=\; \frac1n\sum_{i=1}^{n}\,[\,y_i>s\,].
+\]
+Adding up 1s and 0s simply \emph{counts} how many scores are above $s$, and dividing by $n$ turns the count into a fraction. We will reuse this trick, with a twist, in \S\ref{sec:solution}.
+
+\textbf{Exponentials and logarithms.} The number $e\approx2.718$. $e^{x}$ grows (or, for negative $x$, shrinks) very fast. The natural log, $\log$, \emph{undoes} it: $\log(e^{x})=x$. The key property is that logs turn \emph{multiplying} into \emph{adding}:
+\[
+\log(a\times b)=\log a+\log b .
+\]
+That is why rare events are drawn on a \textbf{log scale}. On such a scale, ``1 in 10'', ``1 in 100'', and ``1 in 1000'' are equally spaced steps, because each step multiplies the rarity by 10. Without logs, every rare probability would be squashed against zero.
+
+\textbf{A handy approximation.} For a small number $x$ and any $m$:
+\[
+(1-x)^m\approx e^{-mx}.
+\]
+Check: $x=0.0002$ and $m=500$ give $(0.9998)^{500}=0.9048$ and $e^{-0.1}=0.9048$. They agree to four decimal places.
+
+\textbf{Straight lines and least squares.} A line is $y=a\,x+b$: $a$ is the slope (how much $y$ changes when $x$ goes up by 1) and $b$ is where the line crosses $x=0$. Given a cloud of points, the \emph{least-squares line} is the one that makes the total of the squared vertical gaps between points and line as small as possible. Your calculator's or Python's ``linear regression'' does exactly this.
+
+% ==========================================================
+\section{The setting, told as a story}
+\label{sec:setting}
+
+\subsection{A chatbot about to launch}
+A company is about to release an AI chatbot. After launch it will receive \emph{millions} of requests. For each request we can measure a \textbf{risk score}: a number where higher means ``more likely to do something harmful'' (for example, to help with something dangerous).
+\begin{itemize}
+\item The company has a \textbf{pool} of $n=100{,}000$ realistic example requests.
+\item \textbf{Careful grading} (we call it the \emph{gold} score) is accurate but expensive: experts, or running the model thousands of times per request. The budget allows only $m=500$ careful gradings.
+\item A \textbf{cheap checker} (we call it the \emph{proxy}) can scan all 100{,}000 requests instantly, but it is rough. It is like a smoke detector: useful, but sometimes wrong.
+\end{itemize}
+
+\subsection{What we want to know: the ``one-in-$N$'' risk level}
+Let $Y$ be the risk score of a random request.
+\begin{decoder}{Formula decoder: the ``fraction above'' function}
+\[
+S(s)=\Prob(Y>s)
+\]
+\begin{itemize}
+\item $s$: a level of risk score we pick (e.g.\ $s=10$).
+\item $S(s)$: the fraction of all requests whose score is \emph{above} $s$. Statisticians call it the \textbf{survival function}, because it is the fraction that ``survives'' past $s$.
+\item As $s$ increases, $S(s)$ shrinks: fewer and fewer requests are that extreme.
+\end{itemize}
+\end{decoder}
+
+\begin{decoder}{Formula decoder: the one-in-$N$ level (our target)}
+\[
+Q(N)=\text{the score } s \text{ at which } S(s)=\tfrac1N .
+\]
+In words: \textbf{only 1 request in $N$ scores higher than $Q(N)$}. Statisticians write this as $Q(N)=F^{-1}(1-1/N)$, a \emph{quantile}. It is like a ``top 0.01\% cutoff''. We care about $N=10{,}000$ and $N=50{,}000$.
+\end{decoder}
+
+\begin{plain}{Why this number?}
+After launch, the system will see huge numbers of requests. Knowing the score of the worst 1-in-10,000 request tells the company how bad things get at deployment scale. A forecast that is \emph{too low} is dangerous: the company would believe the system is safe when it isn't.
+\end{plain}
+
+\begin{careful}{The one-in-$N$ level is not the worst of $N$}
+If you actually send $N$ requests, the single worst one will be \emph{above} $Q(N)$ about 63\% of the time, because $1-(1-1/N)^N\approx1-e^{-1}\approx0.63$. $Q(N)$ is a fixed property of the population, while ``the worst of $N$'' is random and changes every time.
+\end{careful}
+
+\subsection{Two kinds of requests: ordinary and dangerous}
+Real request streams are not one smooth crowd. Most requests are ordinary, but a rare \emph{type}, such as a cleverly worded ``jailbreak'' trick, can be far more dangerous. We model this as a \textbf{mixture}:
+
+\begin{decoder}{Formula decoder: a mixture of two groups}
+\[
+S(s)=(1-\eps)\,S_0(s)+\eps\,S_1(s)
+\]
+\begin{itemize}
+\item $\eps$ (``epsilon''): the share of dangerous-type requests. We use $\eps=0.0002$, i.e.\ \textbf{2 in every 10,000}.
+\item $S_0(s)$: fraction above $s$ \emph{among ordinary requests}. $S_1(s)$: the same \emph{among dangerous-type requests}.
+\item The formula just says: the overall fraction above $s$ is (share of ordinary) $\times$ (their fraction above $s$) $+$ (share of dangerous) $\times$ (their fraction above $s$).
+\end{itemize}
+In our simulated world, ordinary scores are mostly between 0 and 10 and rarely above 11. Dangerous-type scores cluster around 16, give or take about 1.
+\end{decoder}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.68cm,y=6cm]
+ \draw[->] (0,0) -- (19.5,0) node[right,font=\scriptsize]{risk score};
+ \draw[->] (0,0) -- (0,0.7) node[above,font=\scriptsize]{share of requests};
+ \foreach \k/\h in {0/0.632,1/0.233,2/0.0855,3/0.0315,4/0.0116,5/0.0043,6/0.0016,7/0.0006,8/0.0002,9/0.0001} {
+   \fill[tedge!70] (\k+0.05,0) rectangle (\k+0.95,\h);
+ }
+ \foreach \x in {0,2,4,6,8,10,12,14,16,18} {\draw (\x,0) -- (\x,-0.02) node[below,font=\tiny]{\x};}
+ \foreach \y/\l in {0.2/20\%,0.4/40\%,0.6/60\%} {\draw (0,\y) -- (-0.15,\y) node[left,font=\tiny]{\l};}
+ \fill[danger] (15,0) rectangle (17,0.004);
+ \draw[->,danger,thick] (16,0.28) -- (16,0.02);
+ \node[font=\scriptsize,danger,align=center] at (16,0.37) {the dangerous type lives here:\\ 2 in every 10{,}000 requests,\\ too few to see at this scale};
+ \node[font=\scriptsize,tedge,align=left,anchor=west] at (2.5,0.5) {ordinary requests: each extra point of score\\ makes a request about $2.7\times$ rarer};
+\end{tikzpicture}
+\caption{What the request population looks like. The rare dangerous type is invisible on a normal graph, and also invisible in most random samples of 500.}
+\label{fig:hist}
+\end{figure}
+
+\begin{example}{Where the one-in-$N$ level actually lands}
+Dangerous requests make up 2 in 10{,}000, which is \emph{more} than 1 in 10{,}000. So the top 1-in-10{,}000 slice of requests consists \emph{entirely} of dangerous-type requests, and $Q(10{,}000)$ sits right in the middle of the dangerous group: $Q(10{,}000)=16.0$. For $N=50{,}000$ we need the top 1-in-50{,}000, which is the top 10\% of the dangerous group, so $Q(50{,}000)=17.3$.
+
+\textbf{Key lesson:} the answer is decided \emph{entirely by the rare group}. If you never see that group, you cannot get the answer right.
+\end{example}
+
+% ==========================================================
+\section{The existing method, and its problem}
+\label{sec:problem}
+
+\subsection{The existing forecasting method (Jones et al., 2025)}
+How do you forecast a 1-in-10{,}000 level from only 500 tests? You can't observe it directly: with 500 random tests, the rarest thing you can ``see'' is about 1 in 500. So you \textbf{extrapolate}: find a pattern in the most extreme test results and extend it.
+
+\textbf{Step 1: test 500 random requests and sort the scores.} Call the largest $Y_{(1)}$, the second largest $Y_{(2)}$, and so on. These are \emph{order statistics}.
+
+\textbf{Step 2: estimate how rare each top score is.}
+\begin{decoder}{Formula decoder: plotting positions}
+\[
+\text{rarity of the } j\text{-th largest of } m \;\approx\; \frac{j}{m+1}
+\]
+With $m=500$, the top score is roughly a 1-in-501 event, the 2nd largest is 2-in-501, and so on. \textbf{Why?} If you drop 500 random points onto a line, on average they split it into 501 equal gaps. The highest point sits about one gap from the top. This rule is called the \textbf{Weibull plotting position}.
+\end{decoder}
+
+\textbf{Step 3: plot the top 10 points on a log scale and draw a straight line through them.} The horizontal axis is the score and the vertical axis is the rarity, on a log scale.
+
+\begin{plain}{Why should the points lie on a straight line?}
+For many ordinary processes, each extra unit of score makes an event a \emph{fixed number of times} rarer. In our ordinary group it is about $2.7\times$ rarer per point: a score above 6 is $2.7\times$ rarer than above 5, which is $2.7\times$ rarer than above 4, and so on. ``Multiply by the same factor at each step'' becomes ``go down by the same amount at each step'' on a log scale, which is a straight line. Such tails are called \textbf{exponential tails}.
+\end{plain}
+
+\textbf{Step 4: extend the line down to the 1-in-$N$ level and read off the score.}
+\begin{decoder}{Formula decoder: the line and the forecast}
+\[
+\log S(s)\;\approx\;a\,s+b \qquad\Longrightarrow\qquad \Qh(N)=-\frac{\log N+b}{a}
+\]
+\begin{itemize}
+\item The left formula is the straight line: log-rarity goes down steadily as the score $s$ goes up, so the slope $a$ is negative.
+\item $a$ and $b$ are found by least squares from the top 10 points (with rarities $j/501$).
+\item To forecast, set the rarity to $1/N$, so $\log S=\log(1/N)=-\log N$. Then solve $-\log N=a\,\Qh+b$ for $\Qh$, which gives the right-hand formula. The hat on $\Qh$ means ``our estimate of''.
+\end{itemize}
+\end{decoder}
+This method was used by Jones et al.\ (2025) to forecast rare AI behaviours from small evaluations. It works well when the population is a single smooth group.
+
+\subsection{The problem: the hidden dangerous group (Schwarzer \& Niekum, 2026)}
+Now add the rare dangerous group. How likely is it that 500 random tests contain \emph{none} of it?
+
+\begin{decoder}{Formula decoder: the chance of missing a rare group}
+\[
+\Prob(\text{no dangerous request in } m \text{ random tests})=(1-\eps)^m\approx e^{-m\eps}
+\]
+Each test has a $1-\eps$ chance of being ordinary, and tests are independent, so we multiply $m$ times. With $\eps=0.0002$ and $m=500$:
+\[
+(1-0.0002)^{500}\approx e^{-0.1}\approx\mathbf{0.905}.
+\]
+\textbf{In about 9 out of 10 evaluations, the dangerous group never shows up.}
+\end{decoder}
+
+When it doesn't show up, the 10 top test scores are all ordinary requests, so the fitted line describes only the ordinary group. Extending it predicts a 1-in-10{,}000 level of about \textbf{9.7}, when the truth is \textbf{16.0}. That is a massive \emph{under}-estimate (Figure~\ref{fig:fail}).
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=0.62cm,y=0.66cm]
+ \draw[->] (0,-7) -- (19.6,-7) node[right,font=\scriptsize]{risk score $s$};
+ \draw[->] (0,-7) -- (0,0.6);
+ \node[font=\scriptsize,align=center,anchor=south] at (0,0.65) {how rare\\(log scale)};
+ \foreach \y/\l in {0/{everyone},-1/{1 in 10},-2/{1 in 100},-3/{1 in 1,000},-4/{1 in 10,000},-5/{1 in 100,000},-6/{1 in 1 million},-7/{1 in 10 million}}
+   {\draw (0,\y) -- (-0.15,\y) node[left,font=\tiny]{\l};}
+ \foreach \x in {0,2,4,6,8,10,12,14,16,18} {\draw (\x,-7) -- (\x,-7.15) node[below,font=\tiny]{\x};}
+ \draw[dotted,gray] (0,-2.699) -- (19,-2.699) node[right,font=\tiny,gray]{1 in 500};
+ \draw[dotted,danger] (0,-4) -- (19,-4) node[right,font=\tiny,danger]{target};
+ % true curve
+ \draw[very thick,tedge] plot coordinates {(0.00,0.000) (0.50,-0.217) (1.00,-0.434) (1.50,-0.651) (2.00,-0.868) (2.50,-1.085) (3.00,-1.301) (3.50,-1.517) (4.00,-1.733) (4.50,-1.947) (5.00,-2.159) (5.50,-2.368) (6.00,-2.572) (6.50,-2.769) (7.00,-2.954) (7.50,-3.123) (8.00,-3.271) (8.50,-3.394) (9.00,-3.490) (9.50,-3.561) (10.00,-3.610) (10.50,-3.643) (11.00,-3.664) (11.50,-3.678) (12.00,-3.686) (12.50,-3.691) (13.00,-3.695) (13.50,-3.699) (14.00,-3.707) (14.50,-3.728) (15.00,-3.773) (15.50,-3.859) (16.00,-4.000) (16.50,-4.209) (17.00,-4.498) (17.50,-4.873) (18.00,-5.341) (18.50,-5.903) (19.00,-6.560)};
+ \node[font=\tiny,tedge,align=center] at (13,-3.2) {true curve: flattens out because\\ of the hidden dangerous group};
+ % fitted line
+ \draw[thick,dashed,danger] (3.5,-1.564) -- (11.48,-4.699);
+ % sample points
+ \foreach \p in {(6.52,-2.700),(5.32,-2.399),(5.22,-2.223),(4.83,-2.098),(4.51,-2.001),(4.57,-1.922),(4.22,-1.855),(4.19,-1.797),(3.92,-1.746),(3.91,-1.700)}
+   {\fill[black] \p circle (2.2pt);}
+ \node[font=\tiny,align=left,anchor=west] at (8.4,-1.4) {top 10 of 500 random tests\\ (all ordinary requests)};
+ \draw[->,thin] (8.3,-1.5) -- (6.8,-2.3);
+ % forecast vs truth
+ \fill[danger] (9.70,-4) circle (3pt);
+ \fill[tedge] (16,-4) circle (3pt);
+ \node[font=\tiny,danger,anchor=north east] at (9.55,-4.1) {forecast $\approx 9.7$};
+ \node[font=\tiny,tedge,anchor=south west] at (16.15,-3.95) {truth $=16$};
+ \draw[dotted,gray] (9.7,-4) -- (9.7,-5.4); \draw[dotted,gray] (16,-4) -- (16,-5.4);
+ \draw[<->,thick,wedge] (9.7,-5.4) -- (16,-5.4);
+ \node[font=\tiny,wedge] at (12.85,-5.75) {forecast is far too low};
+\end{tikzpicture}
+\caption{Why the existing method fails. Random testing only reveals ordinary requests (black dots). The straight line through them (red dashed) is extended to the 1-in-10{,}000 level and predicts a score of about 9.7. The true answer is 16, set by the hidden dangerous group.}
+\label{fig:fail}
+\end{figure}
+
+\begin{plain}{An everyday version of the same problem}
+An orchard has 100{,}000 apples, and 20 of them are poisoned. You may taste only 500, chosen at random. About 90\% of the time you will taste no poisoned apple at all, and you will happily (and wrongly) declare the orchard safe. Tasting more carefully doesn't help. The problem is \emph{which} apples you taste.
+\end{plain}
+
+\begin{careful}{Why ``too low'' is the dangerous direction}
+A forecast that is too \emph{high} makes a company over-cautious, which costs money and time. A forecast that is too \emph{low} makes it release something risky while believing it is safe. Schwarzer \& Niekum showed that the existing method is usually slightly too high, which is the ``safe'' mistake, \emph{except} when a rare harmful group is missed. Then it becomes badly too low.
+\end{careful}
+
+\subsection{What has been tried}
+\begin{itemize}
+\item \textbf{Schwarzer \& Niekum (2026)} fix the problem by \emph{changing the AI model}: they train it so that its failures become predictable from small tests.
+\item \textbf{Other researchers} have studied smart test selection for \emph{averages} (``active testing'', ``adaptive auditing'', combining cheap judges with a few human checks), and importance sampling for estimating \emph{individual} rare-output probabilities.
+\item \textbf{The gap we target:} as far as we know, nobody has carefully studied whether smart test selection fixes \emph{this particular} kind of forecast (extrapolating to a one-in-$N$ level), and when it might make things worse. We \emph{don't change the model}; we change \emph{which requests we test}.
+\end{itemize}
+
+% ==========================================================
+\section{Our plan: test smarter, then correct fairly}
+\label{sec:solution}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[node distance=0.5cm and 0.38cm,
+  bx/.style={draw=tedge, fill=tbg, rounded corners=3pt, align=center, font=\scriptsize, text width=2.45cm, minimum height=1.5cm},
+  >=Stealth]
+\node[bx] (pool) {\textbf{1. Pool}\\ 100{,}000 requests,\\ true scores unknown};
+\node[bx,right=of pool] (proxy) {\textbf{2. Cheap checker}\\ scans all of them\\ and ranks them by\\ ``suspiciousness''};
+\node[bx,right=of proxy] (pick) {\textbf{3. Pick 500}\\ some at random,\\ most from the\\ suspicious list};
+\node[bx,right=of pick] (gold) {\textbf{4. Careful grading}\\ of the 500 picks,\\ recording how likely\\ each pick was};
+\node[bx,right=of gold, fill=ebg, draw=eedge] (est) {\textbf{5. Fair forecast}\\ count each pick with\\ a \emph{weight}, then\\ estimate $Q(N)$};
+\draw[->] (pool)--(proxy); \draw[->] (proxy)--(pick); \draw[->] (pick)--(gold); \draw[->] (gold)--(est);
+\end{tikzpicture}
+\caption{Our method in five steps. The new parts are steps 3 and 5.}
+\end{figure}
+
+\subsection{Step 1: let the cheap checker point the way}
+The cheap checker gives every request a rough ``suspiciousness'' score in an instant. If it is any good, the dangerous requests will mostly rank near the top. So instead of choosing tests completely at random, we choose \emph{suspicious-looking} requests much more often.
+
+\begin{example}{How much this helps}
+Suppose the 20 dangerous requests are all among the checker's top 500, and we spend half of our tests on that top-500 list and half at random.
+\begin{itemize}
+\item Chance that a single test is dangerous: $0.5\times\frac{20}{100{,}000}+0.5\times\frac{20}{500}=0.0001+0.02=\mathbf{0.0201}$, about \textbf{100 times} the random-testing chance of 0.0002.
+\item Expected number of dangerous requests found in 500 tests: about \textbf{10} (random testing: 0.1).
+\item Chance of missing the dangerous group entirely: $(1-0.0201)^{500}\approx\mathbf{0.00004}$ (random testing: 0.905).
+\end{itemize}
+\end{example}
+
+\subsection{Step 2: the catch, selection bias}
+We can't just feed this hand-picked sample into the old method. The old method assumes the tests were random, so it treats the top test score as a ``1 in 501'' event. But we \emph{deliberately} hunted for extreme requests. Our top score is really more like 1 in 100{,}000. The method would think extreme requests are far more common than they are, and its forecast would come out \emph{too high}.
+
+\begin{plain}{Analogy: estimating height from the basketball team}
+To estimate the average height at a school, you mostly measure the basketball team because they were easy to find. Your average comes out too tall. Measuring them wasn't the mistake. Forgetting to \emph{adjust} for how you picked them was. This is \textbf{selection bias}.
+\end{plain}
+
+\subsection{Step 3: correct it with importance weights}
+The fix is old and elegant: \textbf{importance sampling}. If we picked a request \emph{more often than fair random picking would}, it should \emph{count for less} in the final answer, in exact proportion.
+
+\begin{decoder}{Formula decoder: the importance weight}
+\[
+w=\frac{\text{chance this request gets picked under fair random picking}}{\text{chance it got picked under our method}}=\frac{1/n}{q(i)}
+\]
+\begin{itemize}
+\item $n=100{,}000$, so fair random picking chooses any particular request with chance $1/n=0.00001$.
+\item $q(i)$ is the chance that \emph{our} method picks request $i$. We always know it, because we designed the picking rule. We write it down at the moment we pick.
+\item Over-picked requests get $w<1$ (they count less), and under-picked ones get $w>1$ (they count more).
+\end{itemize}
+\end{decoder}
+
+\begin{decoder}{Formula decoder: weighted counting}
+\[
+\Sh(s)=\frac1m\sum_{t=1}^{m} w_t\,[\,Y_t>s\,]
+\]
+This is the counting trick from \S\ref{sec:toolkit} with one change: each test result above $s$ adds its \emph{weight} instead of 1. Here $Y_t$ is the careful score of the $t$-th test and $w_t$ its weight. $\Sh(s)$ (``S-hat'') is our estimate of the true fraction above $s$.
+\end{decoder}
+
+\begin{example}{Watch the numbers add back up}
+With the half-and-half picking rule from above:
+\begin{itemize}
+\item A request on the suspicious top-500 list is picked with chance $q=0.5\times\frac{1}{100{,}000}+0.5\times\frac1{500}=0.001005$, so its weight is $w=0.00001/0.001005\approx\mathbf{0.01}$.
+\item Any other request can only be picked by the random half: $q=0.5\times\frac{1}{100{,}000}$, so its weight is $w=\mathbf{2}$.
+\item We found about 10 dangerous requests, each with weight 0.01. Their contribution to the estimated dangerous fraction is $\frac{1}{500}\times10\times0.01=\mathbf{0.0002}$, \emph{exactly} the true share of 2 in 10{,}000!
+\item Sanity check: the weights of all 500 tests add up to about 500, so the weighted sample still represents 100\% of the population.
+\end{itemize}
+\end{example}
+
+\begin{plain}{Why the weights make the estimate fair}
+For any single test, request $i$ is picked with chance $q(i)$ and then counted with weight $\frac{1/n}{q(i)}$. Multiply them: $q(i)\times\frac{1/n}{q(i)}=\frac1n$. That is exactly the influence request $i$ would have had under fair random picking. So \emph{on average} the weighted count equals the true fraction, whatever picking rule we use. Statisticians call this being \textbf{unbiased}. The \emph{size} of the random wobble does depend on the picking rule, and that is what our experiment measures.
+\end{plain}
+
+\subsection{Step 4: don't fully trust the cheap checker (defensive mixing)}
+The cheap checker can be wrong. If we followed it blindly, requests it ranks low would \emph{never} be tested, and we could never learn anything about them. (Rule: \emph{you can't learn about what you never look at.}) So we always keep a share $\alpha$ (``alpha'') of the budget for \emph{purely random} tests, like a detective who follows tips but also does random patrols.
+
+\begin{decoder}{Formula decoder: the defensive mixture}
+\[
+q(i)=\alpha\cdot\frac1n\;+\;(1-\alpha)\cdot q_{\text{checker}}(i)
+\]
+\begin{itemize}
+\item With chance $\alpha$, a test is picked completely at random (the first term). Otherwise it is picked using the cheap checker's ranking (the second term).
+\item We will try $\alpha=0$ (follow the checker blindly), $0.2$, $0.5$, and $1$ (pure random testing, i.e.\ the old way).
+\item Bonus guarantee: since $q(i)$ is at least $\alpha/n$, every weight is at most $1/\alpha$. For $\alpha=0.2$ no weight can exceed 5, so no single test can wildly swing the answer.
+\end{itemize}
+\end{decoder}
+
+\begin{figure}[H]
+\centering
+\begin{tikzpicture}[x=1cm,y=1cm]
+ \fill[qbg] (0,0) rectangle (3,1); \draw (0,0) rectangle (3,1);
+ \fill[wbg] (3,0) rectangle (12,1); \draw (3,0) rectangle (12,1);
+ \node[font=\scriptsize,align=center] at (1.5,0.5) {random patrol\\ share $\alpha$};
+ \node[font=\scriptsize,align=center] at (7.5,0.5) {follow the cheap checker's suspicious list\\ share $1-\alpha$};
+ \node[font=\scriptsize,anchor=north,align=center] at (6,-0.15) {500 tests in total. Every pick's chance $q(i)$ is recorded, and each result is counted with weight $w=\dfrac{1/n}{q(i)}\le\dfrac1\alpha$.};
+\end{tikzpicture}
+\caption{How the testing budget is split.}
+\end{figure}
+
+\subsection{Step 5: three ways to turn the tests into a forecast}
+We will compare three ``recipes'' (statisticians say \emph{estimators}):
+\begin{description}[leftmargin=1.2em]
+\item[E1: the old line, no weights.] Fit the straight line exactly as in \S\ref{sec:problem}, ignoring how the tests were chosen. With random tests this is the standard method. With checker-guided tests it is the ``naive'' mistake of Step~2, and we include it to show the damage.
+\item[E2: the weighted line (our extension).] Same idea, a straight line through the top 10 points, but each point's rarity is computed from the weights instead of the $j/501$ rule. When all tests are random every weight is 1, and E2 becomes \emph{exactly} the old method. So it is a true generalisation, not a different method.
+\item[E3: weighted counting, no line.] Use $\Sh(s)$ directly and read off the score where the weighted fraction drops to $1/N$. With random testing this is impossible, because the rarest level you can see is about 1 in 500. But each checker-guided dangerous test carries a tiny weight (about 0.01), so the weighted sample can ``see'' rarities as small as about 1 in 50{,}000 \emph{without extrapolating at all}.
+\end{description}
+
+\subsection{Optional upgrade: learn as you go (adaptive testing)}
+Instead of fixing the picking rule in advance, test in 10 rounds of 50. After each round, use what the careful grades revealed to update which requests look suspicious. The weights stay fair as long as we record each pick's chance \emph{at the moment we pick it}. There is a neat piece of math behind this, called a martingale argument.
+
+\subsection{When it cannot work: a blind checker}
+\begin{careful}{The hard case}
+Suppose the cheap checker \emph{cannot recognise} the dangerous type: dangerous requests look perfectly ordinary to it. Then checker-guided tests find no more dangerous requests than random tests do, and they might do \emph{worse}, because fewer tests were random. This is not just a thought experiment. An AI system that behaves well whenever it suspects it is being tested would look like this. Our project measures \emph{how good} the checker must be for smart testing to pay off, and where the switch from ``helps'' to ``hurts'' happens.
+\end{careful}
+
+% ==========================================================
+\section{How we will test the plan}
+\label{sec:experiment}
+
+\subsection{Why a simulated world?}
+To grade a forecasting method, you must know the true answer. With a real AI system, the true 1-in-10{,}000 level is unknown; finding it would require careful grading of hundreds of thousands of requests. So, like pilots training in a flight simulator, we first build a \textbf{simulated world} where we choose the rules and can compute the exact answer.
+
+\textbf{Recipe for one simulated world:}
+\begin{enumerate}
+\item Make 100{,}000 requests. Each one is dangerous-type with chance $\eps=0.0002$, and otherwise ordinary.
+\item Give ordinary ones a score from an \emph{exponential} distribution (each extra point makes them about $2.7\times$ rarer). Give dangerous ones a score from a bell curve centred at 16.
+\item Make the cheap checker's score equal to the true score plus random noise. In the ``blind'' version, dangerous requests get an ordinary-looking checker score.
+\item Compute the exact answer $Q(N)$ from the recipe ($16.0$ for $N=10{,}000$ and $17.3$ for $N=50{,}000$).
+\end{enumerate}
+
+\subsection{What we vary}
+\begin{itemize}
+\item \textbf{How good the cheap checker is:} how noisy it is, and how often it recognises dangerous requests (always, half the time, never).
+\item \textbf{How rare the danger is:} $\eps$ = 0.5, 2, or 10 in every 10{,}000.
+\item \textbf{How much we trust the checker:} $\alpha=0,\ 0.2,\ 0.5,\ 1$.
+\item \textbf{Which level we forecast:} $N=10{,}000$ or $50{,}000$.
+\item A version where the dangerous group \emph{overlaps} with the ordinary scores instead of sitting far away.
+\end{itemize}
+
+\subsection{Making the comparison fair}
+\begin{itemize}
+\item \textbf{Repeat many times.} One simulated world could be lucky or unlucky, so we repeat everything at least 500 times (2000 for the final results).
+\item \textbf{Paired comparison.} In each repetition, \emph{every} method sees exactly the same 100{,}000 requests and the same random numbers, like comparing runners on the same track on the same day. Differences then come from the methods, not from luck.
+\item \textbf{Computing power.} Each repetition takes a fraction of a second. Thousands of them across all settings take a few computer-hours, which we will run on UMass's \emph{Unity} computing cluster.
+\end{itemize}
+
+\subsection{How we score each method}
+\begin{decoder}{Formula decoder: RMSE, the typical size of the mistake}
+\[
+\mathrm{RMSE}=\sqrt{\frac1T\sum_{r=1}^{T}\big(\Qh_r-Q\big)^2}
+\]
+For each repetition $r$ (out of $T$), take the error $\Qh_r-Q$ (forecast minus truth), square it (so both too-high and too-low count, and big mistakes count extra), average over all repetitions, and take the square root to get back to score units. ``RMSE $=1.4$'' means the forecast is typically off by about 1.4 points. Smaller is better.
+\end{decoder}
+We also report:
+\begin{itemize}
+\item \textbf{Under-prediction rate:} how often $\Qh<Q$ (the dangerous direction), and by how much on average.
+\item \textbf{Discovery rate:} how often at least one dangerous request was tested.
+\item \textbf{Effective sample size:} how many ``fair random tests'' the weighted sample is worth. If a few tests carry almost all the weight, it is small, which is a warning sign.
+\item \textbf{Confidence intervals:} ranges showing how sure we are, computed by re-shuffling the repetitions (the \emph{bootstrap}).
+\end{itemize}
+
+\subsection{What counts as success}
+We wrote this down \emph{before} running the full experiment, so we can't move the goalposts afterwards:
+\begin{itemize}
+\item With a \textbf{good checker}, the idea succeeds if some $\alpha>0$ gives a clearly \textbf{lower RMSE} than random testing \textbf{without guessing too low more often}.
+\item With a \textbf{blind checker}, we expect the advantage to disappear or even reverse. Showing this honestly is part of the result.
+\item The most interesting output is the \textbf{switch point}: how good the checker must be before smart testing pays off.
+\end{itemize}
+
+% ==========================================================
+\section{What an early trial run suggests}
+\label{sec:pilot}
+\begin{pilot}{A quick 200-repetition trial (preliminary; numbers will change in the real study)}
+\small
+\begin{tabular}{@{}lcc|cc@{}}
+\toprule
+ & \multicolumn{2}{c|}{\textbf{Good checker}} & \multicolumn{2}{c}{\textbf{Blind checker}}\\
+Method & typical error & too low & typical error & too low\\\midrule
+Random testing (old method) & 7.2 & 90\% & 7.6 & 83\%\\
+Checker-guided, no weights (naive) & 6.9 & 0\% & 4.2 & 52\%\\
+Checker-guided + weighted line (E2) & 1.4 & 58\% & very large$^\ast$ & 98\%\\
+Checker-guided + weighted counting (E3) & 1.5 & 59\% & 6.8 & 99\%\\
+\bottomrule
+\end{tabular}
+
+\smallskip
+Forecasting the 1-in-10{,}000 level, true answer 16; ``typical error'' is the RMSE. Checker-guided rows use $\alpha=0.2$. $^\ast$A few runs produced absurd lines because the weights were very uneven; we will add a safety rule for this.
+
+\smallskip
+\textbf{How to read it:}
+\begin{itemize}
+\item Random testing is off by about 7 points and too low 90\% of the time: the hidden-group problem.
+\item Checker-guided tests \emph{without} weights are always too high: selection bias.
+\item \emph{With} weights and a good checker, the typical error drops from about 7 to about 1.5, roughly $5\times$ better. ``Too low 58\%'' sounds bad, but these misses are small. A forecast that is close to the truth naturally lands a little below it about half the time.
+\item With a blind checker, nothing rescues us, and weighting is even worse than random testing. That is exactly the limit we expected.
+\end{itemize}
+\end{pilot}
+
+% ==========================================================
+\section{Why this matters for AI safety}
+\label{sec:alignment}
+\begin{itemize}
+\item \textbf{Deployment scale.} Small tests can't directly show 1-in-a-million failures, but deployment will produce them. Forecasting is how we see them coming.
+\item \textbf{Red teaming.} Searching for failures (red teaming) is a biased search by design. Importance weights turn ``we found some scary cases'' into ``here is a fair estimate of how common they are''.
+\item \textbf{Scalable oversight.} The cheap checker vs careful grader split mirrors a central alignment question: how to use weak, cheap supervision together with scarce, expensive human judgement.
+\item \textbf{Goodhart's law.} We never treat the checker's opinion as the answer. It only decides \emph{what to look at}; the careful grades decide the answer.
+\item \textbf{Hidden or deceptive behaviour.} The blind-checker case models an AI that hides its failures from cheap monitors. Our results say what testing \emph{cannot} catch, which is just as important as what it can.
+\end{itemize}
+
+% ==========================================================
+\section{One-page summary}
+\label{sec:summary}
+\begin{plain}{The problem}
+We want the risk level that only 1 request in $N$ exceeds (for example, 1 in 10{,}000). The existing method tests 500 random requests and extends a straight line through the most extreme results. If a rare dangerous type of request exists (2 in 10{,}000), random tests miss it about 90\% of the time, and the forecast comes out far too low (about 9.7 instead of 16). That is a false sense of safety.
+\end{plain}
+\begin{plain}{Our solution}
+Use a cheap checker to test suspicious-looking requests more often (finding the dangerous type about 100$\times$ more often per test). Keep a share $\alpha$ of tests random as insurance. Correct for the deliberate choice with importance weights $w=\frac{1/n}{q(i)}$, so the estimate stays fair. Turn the weighted results into a forecast, either with a weighted straight line (E2) or by direct weighted counting (E3).
+\end{plain}
+\begin{plain}{How we will know if it works}
+A simulated world with a known answer, repeated thousands of times with all methods on identical data. We measure typical error (RMSE) and how often forecasts are too low, while varying checker quality, rarity, $\alpha$, and $N$. We expect large gains with a good checker, no gain or a loss with a blind checker, and we will map the switch point between the two.
+\end{plain}
+\textbf{What is new, honestly.} Importance sampling itself is decades old. What is new is studying it for \emph{this} kind of tail forecast, and mapping exactly when it helps and when it hurts.
+
+% ==========================================================
+\section*{Glossary}
+\addcontentsline{toc}{section}{Glossary}
+{\small
+\begin{description}[leftmargin=1em,itemsep=1pt]
+\item[$\alpha$ (alpha)] The share of tests chosen purely at random (``random patrol'').
+\item[Bias] Being consistently too high or too low on average.
+\item[Bootstrap] Re-shuffling your repetitions to see how much a result could vary; gives confidence intervals.
+\item[Cheap checker (proxy)] A fast, imperfect score available for every request.
+\item[Careful grading (gold label)] An accurate, expensive score; we can afford 500.
+\item[Defensive mixture] Mixing random picks with checker-guided picks so weights stay bounded.
+\item[Distribution] The pattern of how often each value occurs.
+\item[$\eps$ (epsilon)] The share of dangerous-type requests (we use 2 in 10{,}000).
+\item[Effective sample size] How many fair random tests a weighted sample is worth.
+\item[Estimator] A recipe that turns data into a guess (E1, E2, E3).
+\item[Exponential tail] Each extra unit of score makes a case a fixed number of times rarer; a straight line on a log scale.
+\item[Extrapolation] Extending a pattern beyond the observed data.
+\item[Hidden mode] A rare group of cases that is absent from the test sample but present at deployment.
+\item[Importance sampling] Over-sample some cases on purpose, then down-weight them to stay fair.
+\item[Least squares] The line-fitting rule that minimises the total squared gaps.
+\item[Log scale] A scale where each step multiplies by the same factor (1 in 10, 1 in 100, \dots).
+\item[Mixture] A population made of several groups.
+\item[$m$, $n$, $N$] Tests we can afford (500), requests in the pool (100{,}000), and the ``one-in-$N$'' target level.
+\item[Order statistics] The sorted values of a sample (largest, 2nd largest, \dots).
+\item[Paired comparison] All methods tested on identical data.
+\item[Plotting position] The rule ``the $j$-th largest of $m$ is about a $j/(m+1)$ event''.
+\item[$Q(N)$] The one-in-$N$ level: the score only 1 in $N$ requests exceed. $\Qh(N)$ is our estimate of it.
+\item[RMSE] The typical size of a forecast's mistake (big mistakes count extra).
+\item[Selection bias] Distortion caused by \emph{how} a sample was chosen.
+\item[Survival function $S(s)$] The fraction of requests scoring above $s$.
+\item[Under-prediction] Forecasting too low, the dangerous direction for safety.
+\item[Unity] UMass's shared computing cluster, which we use to run thousands of simulations.
+\item[Weight $w$] How much a test result counts; $w=\frac{1/n}{q(i)}$.
+\end{description}
+}
+
+\section*{References (for the curious)}
+\addcontentsline{toc}{section}{References}
+{\small
+\begin{itemize}[leftmargin=1em]
+\item E.~Jones et al. \emph{Forecasting Rare Language Model Behaviors.} 2025. arXiv:2502.16797. (The straight-line forecasting method.)
+\item W.~Schwarzer and S.~Niekum. \emph{Training Agents to Fail Predictably.} 2026. arXiv:2605.15134. (The hidden-group problem and their model-side fix.)
+\item J.~Kossen et al. \emph{Active Testing.} ICML 2021. (Choosing test points smartly, with corrections.)
+\item S.~Zhou et al. \emph{Adaptive Auditing of AI Systems with Anytime-Valid Guarantees.} 2026.
+\item R.~Ao et al. \emph{Best Arm Identification with LLM Judges and Limited Human Audits.} 2026.
+\item R.~Angell et al. \emph{Estimating Tail Risks in Language Model Output Distributions.} ICML 2026.
+\item E.~Eshra et al. \emph{Quantifying Behavioral Tails in Black-Box Language Models.} 2026.
+\end{itemize}
+}
+
+\end{document}

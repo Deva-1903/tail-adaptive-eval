@@ -1,0 +1,29 @@
+# Small local pilot on the main cell (informative vs proxy-blind). Runs in about a minute on a laptop.
+name: pilot
+n: 100000
+m: 500
+k: 10
+Ns: [10000, 50000]
+trials_per_cell: 200
+chunk_size: 200
+root_seed: 6899
+# E2 guard (unit-free; E2 falls back to E3 if either fires). Uniform E1 extrapolates 1.3-2.0 windows.
+e2_min_secant_ratio: 0.2   # fitted |slope| < 0.2 x endpoint-secant slope
+e2_max_extrap_ratio: 5.0   # target lies > 5 fit-window widths (log-survival) beyond the deepest point
+recall_K: 500
+
+grid:
+  mixture:
+    - {label: sep, bulk: exp, bulk_scale: 1.0, rare_mu: 16.0, rare_sigma: 1.0}
+  eps: [2.0e-4]
+  proxy:
+    - {sigma: 1.0, detect: 1.0}
+    - {sigma: 1.0, detect: 0.0}
+
+designs:
+  - {name: uniform, family: uniform, alpha: 1.0}
+  - {name: topk_a0.0, family: topk, alpha: 0.0, K: 500}
+  - {name: topk_a0.2, family: topk, alpha: 0.2, K: 500}
+  - {name: topk_a0.5, family: topk, alpha: 0.5, K: 500}
+  - {name: rankexp_a0.2, family: rankexp, alpha: 0.2, K: 500}
+  - {name: adaptive_a0.2, family: adaptive, alpha: 0.2, K: 500, batches: 10, tau_level: 1.0e-3}

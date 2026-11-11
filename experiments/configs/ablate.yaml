@@ -1,0 +1,34 @@
+# Ablations (plan section 4.1): fit points k, budget m, proxy budget K, and the batch-adaptive design.
+name: ablate
+n: 100000
+m: 500
+k: 10
+Ns: [10000, 50000]
+trials_per_cell: 1000
+chunk_size: 500
+root_seed: 6901
+# E2 guard (unit-free; E2 falls back to E3 if either fires). Uniform E1 extrapolates 1.3-2.0 windows.
+e2_min_secant_ratio: 0.2   # fitted |slope| < 0.2 x endpoint-secant slope
+e2_max_extrap_ratio: 5.0   # target lies > 5 fit-window widths (log-survival) beyond the deepest point
+recall_K: 500
+
+grid:
+  mixture:
+    - {label: sep, bulk: exp, bulk_scale: 1.0, rare_mu: 16.0, rare_sigma: 1.0}
+  eps: [2.0e-4]
+  proxy:
+    - {sigma: 3.0, detect: 1.0}
+    - {sigma: 5.0, detect: 1.0}
+    - {sigma: 3.0, detect: 0.5}
+    - {sigma: 3.0, detect: 0.0}
+  m: [200, 500, 1000]
+  k: [5, 10, 20]
+
+designs:
+  - {name: uniform, family: uniform, alpha: 1.0}
+  - {name: topk_K100_a0.2, family: topk, alpha: 0.2, K: 100}
+  - {name: topk_K500_a0.2, family: topk, alpha: 0.2, K: 500}
+  - {name: topk_K2000_a0.2, family: topk, alpha: 0.2, K: 2000}
+  - {name: rankexp_K500_a0.2, family: rankexp, alpha: 0.2, K: 500}
+  - {name: adaptive_a0.2, family: adaptive, alpha: 0.2, K: 500, batches: 10, tau_level: 1.0e-3}
+  - {name: adaptive_a0.5, family: adaptive, alpha: 0.5, K: 500, batches: 10, tau_level: 1.0e-3}
