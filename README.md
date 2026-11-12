@@ -106,8 +106,8 @@ Other things worth knowing before reading the numbers:
   two-thirds of its squared error. A method can beat that RMSE and still be too low almost every time, so we
   report both.
 - **"Too low about 60% of the time" is not a failure by itself.** Even the full-pool benchmark, which uses
-  all 100,000 gold scores, falls below `Q(N)` in 58% of trials at N = 10,000 and 68% at 50,000. That is a
-  property of an empirical quantile from a finite pool.
+  all 100,000 gold scores, falls below `Q(N)` in about 58% of trials at N = 10,000 and 68% at 50,000. That
+  is a property of an empirical quantile from a finite pool.
 - **Weighting can raise the too-low rate where random testing was not failing**, for example when `Q(N)`
   lies among ordinary scores (`eps = 5e-5`, N = 10,000: 42% to 62%) even though RMSE falls (4.68 to 1.91).
 - **Proxy-only sampling without weights over-predicts badly** (RMSE up to 32). With a blind proxy that
@@ -118,13 +118,21 @@ Other things worth knowing before reading the numbers:
 - **Ablations** ([`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md)): a larger budget
   helps the weighted methods most (E2 RMSE 0.58 against 7.60 for the baseline at `m = 1000`); `K = 100` suits
   sharp proxies and `K = 2000` over-predicts; the batch-adaptive design currently does worse than the fixed
-  designs (E2 RMSE 4.91 against 0.87 at N = 50,000).
+  designs (E2 RMSE 4.91 against 0.87 at N = 50,000). With `K = 100` and a large budget the same few tasks
+  are drawn again and again, so the top `k` draws are often one task and no line can be fitted (up to 91%
+  of trials at `m = 1000`, `k = 5`). In those cells the guard fires every time and "E2" is simply E3.
 - **Budget fairness is an open question.** Top-K at `alpha = 0.2` redraws tasks, so it grades about 375
   distinct tasks against 499 for random testing.
 
 These results are provisional. The H1 comparison family was written into `main.yaml` before the full run but
 the two of us have not yet frozen it together, and the confirmatory rerun on a fresh seed is still to come.
 Everything is synthetic.
+
+**Where the numbers come from.** Every committed summary and figure is the output of one Unity run on
+12 Nov 2026 with code version `18a3c8f`. That run repeated the first one (code `0d3732e`, same seeds) after a
+fix to how a line fit with no spread is detected. The main grid agrees with the first run to floating-point
+rounding and the H1 test is identical. In the ablation, the only rows that changed are E1 and unguarded E2 on
+proxy-guided designs, which is where the fix applies; none of the numbers quoted above moved.
 
 ## Which document to read
 
@@ -245,7 +253,9 @@ The tests are the plan's sanity checks S1–S8, run on every push:
 - A fit with no spread (the top `k` draws are all the same task) always takes its declared fallback.
 
 All main-grid and ablation runs are complete (`results/summary/*/completeness.csv`). The forecasters that the
-results rely on (E1 under random testing, guarded E2, E3) returned a number in every trial.
+results rely on (E1 under random testing, guarded E2, E3) returned a number in every trial. In the main grid
+no fit was ever without spread. In the ablation the unguarded line fit (`E2raw`) is undefined in 2.7% of
+forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and guarded E2 uses E3 for them.
 
 ## Status and next steps
 
