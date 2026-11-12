@@ -29,10 +29,16 @@ import numpy as np
 
 
 def inverse_ols(x: np.ndarray, logS: np.ndarray):
-    """Fit logS = a x + b by OLS. Returns (a, b); nan if x has no spread."""
+    """Fit logS = a x + b by OLS. Returns (a, b); nan if x has no spread.
+
+    "No spread" is tested on the scores themselves (max == min), not on sxx: for k identical scores
+    x.mean() is generally not exactly x, so sxx comes out around 1e-30 instead of 0 and an `sxx <= 0`
+    test alone lets a meaningless slope through."""
+    if len(x) < 2 or x.max() == x.min():
+        return float("nan"), float("nan")
     xb, lb = x.mean(), logS.mean()
     sxx = float(((x - xb) ** 2).sum())
-    if len(x) < 2 or sxx <= 0:
+    if sxx <= 0:
         return float("nan"), float("nan")
     a = float(((x - xb) * (logS - lb)).sum()) / sxx
     return a, float(lb - a * xb)

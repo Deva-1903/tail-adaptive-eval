@@ -42,6 +42,20 @@ def test_e1_degenerate_policy():
     assert out == (5.0, True)
 
 
+@pytest.mark.parametrize("k", [5, 10, 20])
+def test_zero_spread_is_detected_for_arbitrary_scores(k):
+    """Regression test: k copies of a score like 16.83 do not average back to exactly 16.83, so the
+    spread must be tested on the scores, not on sxx. Every such fit has to take the declared fallbacks."""
+    rng = np.random.default_rng(17)
+    for v in rng.normal(16.0, 1.0, size=500):
+        yd = np.concatenate([np.full(k, v), rng.uniform(0.0, 5.0, size=100 - k)])  # one item drawn k times on top
+        w = np.concatenate([np.full(k, 0.02), np.ones(100 - k)])
+        assert e1_unweighted(yd, 100, k, [1e3])[1e3] == (v, True)        # E1: sample maximum, flagged
+        e2, info = e2_raw(yd, w, 100, k, [1e3])
+        assert np.isnan(e2[1e3]) and np.isnan(info["a"])                 # raw E2: undefined, never a made-up number
+        assert e2_unstable(info, 0.2, 1e3, 5.0)                          # guarded E2: falls back to E3
+
+
 def test_e2_guard_is_unit_free(small_pool):
     rng = np.random.default_rng(15)
     d = Design("t", "topk", alpha=0.2, K=50)

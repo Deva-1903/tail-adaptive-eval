@@ -19,8 +19,8 @@ def test_s2_rank_term_bias_exp1():
     rng = np.random.default_rng(3)
     fc = np.array([e1_unweighted(t, m, k, [N])[N][0] for t in tops])
     realized_max = -np.log1p(-rng.random(T) ** (1 / N))
-    # S&N report a mean error of 0.794 vs the realised max at k=10, R=10
-    assert np.mean(fc - realized_max) == pytest.approx(0.794, abs=0.06)
+    # S&N's limiting mean error vs the realised max at k=10, R=10 is 0.793 (arXiv v4, App. I.3; v3 printed 0.794)
+    assert np.mean(fc - realized_max) == pytest.approx(0.793, abs=0.06)
     # vs the quantile Q(N) = log N it is larger by about Euler's gamma
     assert np.mean(fc - math.log(N)) == pytest.approx(1.37, abs=0.06)
     assert np.mean(fc < math.log(N)) == pytest.approx(0.31, abs=0.02)
