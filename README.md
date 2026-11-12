@@ -64,6 +64,25 @@ error instead of silently mixing stale results.
 Raw per-trial parquet stays on Unity (`results/raw/`, git-ignored). Summaries (`results/summary/`)
 and figures (`figures/`) are small and committed.
 
+## First full run (Unity, 11 Nov 2026, code `0d3732e`)
+
+All 72 main cells × 2000 trials and 36 ablation cells × 1000 trials completed (`results/summary/*/completeness.csv`).
+No failed fits and no non-finite estimates. Unity and laptop runs of the pilot agree to ~1e-12.
+
+* **Primary family** (`results/summary/main/primary.csv`): proposed in `main.yaml` before the run,
+  **not yet frozen by the team**, so treat it as provisional. Top-K designs (alpha = 0.2, 0.5) + E2 vs uniform + E1, separated
+  mixture, eps = 2e-4, informative proxy (sigma_z = 3), N = 1e4 and 5e4: all 4 tests pass after Holm
+  (RMSE lower by 5.6–8.4; under-prediction rate lower by 21–73 points; mean shortfall lower by about 4).
+* **Crossover** (`figures/main/crossover_*.png`): at N = 1e4 weighting helps once the proxy's rare-mode
+  recall is above roughly 0.3–0.4; at N = 5e4 it helps for almost any recall > 0.
+* **Blind / partial proxies**: with a proxy-blind mode, weighted forecasts are too low ~99% of the time
+  (uniform: ~80–86%). With half the rare tasks undetected, N = 1e4 forecasts are too low ~90% of the
+  time even at alpha = 0.5: positivity gives unbiasedness on average, not accuracy.
+* **Ablations** (`figures/ablate/ablation_tables.md`): a larger budget m helps the weighted methods most;
+  a small proxy budget K suits sharp proxies; the batch-adaptive design currently *underperforms* the
+  fixed designs (its refit threshold sits at survival 1e-3, in the bulk tail), so it needs revisiting
+  before any claim about adaptivity.
+
 ## Outputs
 
 * `results/summary/<config>/summary.csv`: per cell × design × estimator × N: RMSE, bias, SD,
