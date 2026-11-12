@@ -87,11 +87,11 @@ Top-$K$, $\alpha=0.2$ + E3 & 1.90 [1.65, 2.13] & 0.61 & 1.00\\
 \end{table}
 
 \section{Hypotheses and progress}
-H0--H2 are from the proposal. The H1 rule was fixed in the run configuration before the full grid: one-sided paired-bootstrap tests for lower RMSE, non-inferior under-prediction (margin 0.02) and lower mean shortfall, combined by intersection--union with Holm correction over 4 comparisons.
+H0--H2 are from our project plan. The H1 rule was fixed in the run configuration before the full grid: one-sided paired-bootstrap tests for lower RMSE, non-inferior under-prediction (margin 0.02) and lower mean shortfall, combined by intersection--union with Holm correction over 4 comparisons.
 \begin{itemize}
 \item \textbf{Discovery mechanism (H0).} \emph{Supported.} Guided sampling raises per-draw discovery of the rare mode from 0.09 to 1.00 with an informative proxy; it matches the formula $1-(1-q(R))^m$.
-\item \textbf{H1, informative proxy: lower RMSE without more under-prediction.} \emph{Supported} in the main cell. All 4 Holm-corrected primary tests pass ($p=0.002$, the smallest value 2000 resamples can give): RMSE falls by 5.6--8.4, the too-low rate by 23--73 points, mean shortfall by 3.6--4.3. The 500-trial rerun agrees (Table~\ref{tab:ci}). Provisional: the family is not yet frozen jointly and the fresh-seed rerun is pending.
-\item \textbf{H2, blind proxy: advantage disappears or reverses.} \emph{Supported.} Guided discovery is 0.065 vs.\ 0.080 for uniform, RMSE is unchanged at $N=10^4$ (about 7.4 for both), and the too-low rate rises from about 0.86 to 0.99. RMSE alone is mixed at $5\times10^4$ (6.3 vs.\ 9.3) because uniform overshoots badly in the 9\% of trials where it finds the mode, so we report both.
+\item \textbf{H1, informative proxy: lower RMSE without more under-prediction.} \emph{Supported} in the main cell. All 4 Holm-corrected primary tests pass ($p=0.002$, the smallest value 2000 resamples can give). The four are top-$K$ with $\alpha\in\{0.2,0.5\}$ + E2 against uniform + E1, at both $N$, for separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$ and full detection: RMSE falls by 5.6--8.4, the too-low rate by 23--73 points, and mean shortfall by 3.6--4.3. The 500-trial rerun agrees (Table~\ref{tab:ci}). Provisional: the family is not yet frozen jointly and the fresh-seed rerun is pending.
+\item \textbf{H2, blind proxy: advantage disappears or reverses.} \emph{Supported.} Guided discovery is 0.07 vs.\ 0.09 for uniform, RMSE is unchanged at $N=10^4$ (7.42 vs.\ 7.55), and the too-low rate rises from about 0.86 to 0.99. RMSE alone is mixed at $5\times10^4$ (6.3 vs.\ 9.3) because uniform overshoots badly in the 9\% of trials where it finds the mode, so we report both.
 \item \textbf{Pending.} Fresh-seed confirmatory rerun; Normal and lognormal bulk robustness runs.
 \end{itemize}
 
@@ -109,7 +109,7 @@ H0--H2 are from the proposal. The H1 rule was fixed in the run configuration bef
 \item \emph{Unguarded E2 explodes under a blind proxy:} in a 300-trial rerun the largest forecast is 4,365 against a truth of 16.0 (5 of 300 trials exceed twice the truth), because one weight-5 patrol item tops nine weight-0.01 items. The guard removes the blow-up, but guarded forecasts are still too low in 99.3\% of trials at $N=10^4$ and 100\% at $5\times10^4$.
 \item \emph{The ``naive'' baseline is not uniformly bad.} Ours is top-$K$ from the proxy ranking; a sharp score-proportional (softmax, $T=1$) baseline with unweighted E1 reaches RMSE about 2.9 at $N=10^4$ (only $T=1$ tried).
 \item \emph{Label count is not the explanation.} Guided designs grade about 375 distinct tasks against 499 for uniform, but matching uniform to 375 barely changes it (RMSE 7.40 to 7.39).
-\item \emph{Weighting can raise under-prediction where uniform was not failing} (bulk-level $Q$, $\eps=5\times10^{-5}$: too-low rate 0.42 to 0.62 while RMSE falls 4.68 to 1.91). \textbf{Change:} ``without increasing under-prediction'' became a declared non-inferiority margin.
+\item \emph{Weighting can raise under-prediction where uniform was not failing} (bulk-level $Q=9.90$, $\eps=5\times10^{-5}$, $N=10^4$, top-$K$ $\alpha=0.2$ + E2 vs.\ uniform + E1: too-low rate 0.42 to 0.62 while RMSE falls 4.68 to 1.91). \textbf{Change:} ``without increasing under-prediction'' became a declared non-inferiority margin.
 \end{enumerate}
 
 \section{Where we are stuck}
