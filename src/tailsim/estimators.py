@@ -132,3 +132,15 @@ def e3_weighted_quantile(ws: WeightedSample, Ns) -> dict:
 
 def kish_ess(w: np.ndarray) -> float:
     return float(w.sum() ** 2 / (w ** 2).sum())
+
+
+def e3_selfnorm(ws: WeightedSample, Ns) -> dict:
+    """E3 with a self-normalised survival estimate: S_hat(s) = sum_t w_t 1{Y_t > s} / sum_t w_t.
+
+    Same read-off as E3. Returns {N: (Q_hat, resolved)}. Equals E3 when all weights are 1."""
+    prev = np.concatenate([[0.0], ws.C[:-1]]) / ws.C[-1]
+    out = {}
+    for N in Ns:
+        j = int(np.nonzero(prev <= 1.0 / N)[0].max())
+        out[N] = (float(ws.y[j]), j >= 1)
+    return out
