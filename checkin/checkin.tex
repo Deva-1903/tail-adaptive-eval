@@ -1,0 +1,135 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=0.65in,top=0.55in,bottom=0.6in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\rmdefault}{ptm}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[font=small,labelfont=bf,skip=2pt]{caption}
+\usepackage[compact]{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\titleformat{\section}{\normalsize\bfseries}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+\setlength{\intextsep}{5pt}
+\setlength{\textfloatsep}{5pt}
+\setlength{\abovecaptionskip}{2pt}
+
+\newcommand{\eps}{\varepsilon}
+\newcommand{\Qh}{\widehat{Q}}
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries Check-in: When Does Adaptive Evaluation Improve Extreme-Tail Safety Forecasting?}\\[2pt]
+Deva Anand \quad Kaushik Parthasarathy \qquad CS 690S: AI Alignment, Fall 2026 \qquad 12 November 2026
+\end{center}
+\vspace{-6pt}
+
+\section{Summary and core contributions}
+Evaluators can afford only $m$ expensive (``gold'') safety evaluations before deployment, yet must forecast the one-in-$N$ risk quantile $Q(N)=F^{-1}(1-1/N)$ at deployment scale. The extrapolator of Jones et al.~[1], analysed by Schwarzer and Niekum (S\&N)~[2], badly under-predicts when a rare high-severity mode never appears among the evaluated tasks. In a controlled simulator we ask whether choosing \emph{which} tasks to evaluate with a cheap proxy, and correcting that selection with importance weights, fixes this, and when it backfires. Contributions:
+(i)~a sampling-aware inverse-OLS extrapolator (E2) that reduces \emph{exactly} to the published one under uniform sampling, with a unit-free stability guard;
+(ii)~a paired simulation study mapping gains and failures across proxy quality, rare-mode prevalence $\eps$, tail overlap, and $N$;
+(iii)~initial evidence that the gains hinge on the proxy's recall of the rare mode, and that a proxy-blind mode turns weighting into near-certain under-prediction.
+
+\section{Work completed and initial results}
+\textbf{Literature.} We studied [1,2] in depth, especially S\&N's split of forecast error into rank, curvature, and occupancy terms; the occupancy term is the hidden-mode failure we target. We also covered selective evaluation [3,4], proxy-plus-audit inference [5], importance sampling for LM tail risk [6,7], and defensive-mixture importance sampling [8].
+
+\textbf{Theory and setup.} Scores follow $F=(1-\eps)\,\mathrm{Exp}(1)+\eps\,\mathcal N(\mu,1)$, with $\mu=16$ (separated tails) or $12$ (overlapping). A trial draws a pool of $n=10^5$ tasks with noisy proxy scores; each method makes $m=500$ gold draws with replacement from $q_t=\alpha/n+(1-\alpha)g_t$, where $g_t$ is a proxy-guided top-$K$ or rank-exponential proposal ($K=500$), so weights $w_t=1/(n\,q_t)\le1/\alpha$. Uniform sampling misses the mode with probability $(1-\eps)^m\approx0.905$ at $\eps=2\times10^{-4}$.
+\textbf{E1} is the published inverse-OLS fit of $\log(j/(m+1))$ on the top $k=10$ scores, inverted at $\log(1/N)$; \textbf{E2} replaces $j$ by the cumulative weight $C_j$ of the $j$ highest draws ($C_j=j$ recovers E1) and falls back to E3 if a unit-free secant/over-extrapolation test flags the fit; \textbf{E3} is the weighted empirical quantile.
+Written so far: E2 nests E1, the $1/\alpha$ bound, and the discovery formula $1-\prod_t(1-q_t(R))$; E2's consistency is open.
+
+\textbf{Implementation.} The Python package \texttt{tailsim} has 28 unit tests (run in CI). Its sanity checks confirm that exact $Q(N)$ matches Monte Carlo; that E1's rank-term bias reproduces S\&N's (0.79 vs.\ their 0.794 at $k=10$, $N/m=10$); that E2 equals E1 with unit weights; that weighted survival is unbiased for static and adaptive designs; that $w\le1/\alpha$; and that discovery matches the formula. Sweeps run as resume-safe Slurm arrays on UMass Unity.
+
+\textbf{Experiments.} The \emph{main grid} has 72 cells: 2 mixtures $\times$ $\eps\in\{5\times10^{-5},2\times10^{-4},10^{-3}\}$ $\times$ 4 proxy noise levels (rare-mode recall@500 of 1.00, 0.98, 0.63, 0.32 in the main setting) $\times$ 3 rare-mode detection rates (1, 0.5, 0). Each cell runs 2000 \emph{paired} trials (all 7 designs and 3 estimators share one pool and common random numbers) at $N\in\{10^4,5\times10^4\}$. An \emph{ablation} grid (36 cells $\times$ 1000 trials) varies $m$, $k$, $K$, and a batch-adaptive design. All runs completed with no failed fits. Analysis: paired-bootstrap CIs and one-sided tests with Holm correction.
+
+\begin{table}[h]
+\centering\small
+\caption{Main setting: separated tails, $\eps=2\times10^{-4}$, proxy noise $\sigma_z=3$, $m=500$, 2000 paired trials. Entries are RMSE of $\Qh(N)$ with $P(\Qh<Q)$ in parentheses; $Q(10^4)=16.00$, $Q(5\times10^4)=17.28$.}
+\label{tab:main}
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{proxy sees all rare items} & \multicolumn{2}{c}{sees half} & \multicolumn{2}{c}{blind to rare mode}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Design + estimator & $N=10^4$ & $5\times10^4$ & $10^4$ & $5\times10^4$ & $10^4$ & $5\times10^4$\\
+\midrule
+Uniform + E1 (baseline) & 7.62 (.86) & 9.36 (.81) & 7.62 (.86) & 9.43 (.79) & 7.55 (.86) & 9.27 (.80)\\
+Naive top-$K$, $\alpha=0$ + E1 (unweighted) & 6.04 (.00) & 7.03 (.00) & 13.56 (.00) & 17.81 (.00) & 4.71 (.50) & 6.49 (.41)\\
+Top-$K$, $\alpha=0.2$ + E2 (weighted fit) & \textbf{1.53} (.55) & 0.93 (.28) & 4.40 (.92) & 1.71 (.29) & 7.42 (.99) & 6.26 (1.00)\\
+Top-$K$, $\alpha=0.2$ + E3 (weighted quantile) & 1.77 (.60) & \textbf{0.65} (.57) & 4.81 (.94) & 1.37 (.78) & 7.47 (.99) & 6.72 (.99)\\
+\midrule
+Rare mode found: uniform / top-$K$ & \multicolumn{2}{c}{0.09 / 1.00} & \multicolumn{2}{c}{0.10 / 0.997} & \multicolumn{2}{c}{0.09 / 0.07}\\
+\bottomrule
+\end{tabular}
+\vspace{-4pt}
+\end{table}
+
+\section{Hypotheses and progress}
+H0--H2 are from the proposal; H3--H4 were added in planning. The H1 rule was fixed in the run configuration \emph{before} the full grid: one-sided paired-bootstrap tests for lower RMSE, non-inferior under-prediction (margin $\delta=0.02$), and lower mean shortfall, combined by intersection--union, with Holm correction (FWER 0.05) over 4 comparisons: top-$K$, $\alpha\in\{0.2,0.5\}$ + E2, at both $N$.
+\begin{itemize}
+\item \textbf{H0, discovery (now a sanity check).} The proposal's claim holds by construction. Discovery matches the formula, rising from 0.09 to 1.00 with an informative proxy, but it is 0.07 when the proxy is blind.
+\item \textbf{H1, informative proxy: lower RMSE without more under-prediction.} \emph{Supported in the main cell} (provisional, because we have not yet jointly frozen the family). All 4 tests pass at Holm $p=0.002$, the smallest value 2000 bootstrap resamples can give. RMSE falls by 5.6--8.4, the under-prediction rate by 23--73 points, and mean shortfall by 3.6--4.3. The result does \emph{not} hold in every setting: see Surprise~1.
+\item \textbf{H2, blind proxy: the advantage disappears or reverses.} \emph{Supported for under-prediction}: across the four blind proxy settings, weighted forecasts are too low in 95--100\% of trials, against 79--86\% for uniform. \emph{Mixed for RMSE}: the ratio to uniform is 0.86--1.20 at $N=10^4$ but 0.60--0.85 at $5\times10^4$, because uniform overshoots badly in the ${\approx}9\%$ of trials where it finds the mode. We will report both.
+\item \textbf{H3, crossover in proxy recall.} RMSE gains begin at recall $\approx0.3$--$0.5$ at $N=10^4$, and at almost any positive recall at $5\times10^4$ (Fig.~\ref{fig:tradeoff}a). Under-prediction at $N=10^4$, however, improves only once recall reaches about 0.6 (Fig.~\ref{fig:tradeoff}b). The trend is broadly but not strictly monotone.
+\item \textbf{H4, larger $\alpha$ buys robustness.} \emph{Not supported so far.} Raising $\alpha$ from 0.2 to 0.5 costs RMSE in the informative cells (mean ratio 0.25 vs.\ 0.18) and does not lower the worst-case RMSE ratio over the separated cells (1.33 vs.\ 1.20).
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=\linewidth]{fig_tradeoff.pdf}
+\vspace{-14pt}
+\caption{Top-$K$ ($\alpha=0.2$) + E2 against uniform + E1 for all 12 proxy settings, with separated tails and $\eps=2\times10^{-4}$. The x-axis is the proxy's recall of rare items within its top 500. At $N=10^4$, RMSE improves well before under-prediction does.}
+\label{fig:tradeoff}
+\vspace{-6pt}
+\end{figure}
+
+\section{Surprises and changes}
+\textbf{Surprises.}
+\begin{enumerate}
+\item \emph{Weighting can raise under-prediction where uniform was not failing.} This happens when $Q(N)$ lies in the bulk (separated tails, $\eps=5\times10^{-5}$, $N=10^4$, $Q=9.90$) or when uniform often sees the mode (overlapping tails, $\eps=10^{-3}$). $P(\Qh<Q)$ rises from 0.42 to 0.62 and from 0.51 to 0.61, even though RMSE falls (4.68 to 1.91 and 7.30 to 0.29). Weighted forecasts sit slightly low: $P(\Qh<Q)\approx0.5$--$0.7$ even when accurate.
+\item \emph{Positivity is not accuracy.} When the proxy misses half of the rare items, the mode is still found 99.7\% of the time, yet forecasts at $N=10^4$ are too low 92\% of the time.
+\item \emph{Naive proxy sampling over-predicts badly} (RMSE up to 32; rarely too low). In blind cells this partly cancels the missed mode (RMSE 4.7): a trap when judging by RMSE alone.
+\item \emph{Unguarded E2 occasionally produces wild extrapolations} when weights are uneven, so we added the guard. It fires in at most 0.3\% of informative trials and in up to 22\% of blind trials at $\eps=10^{-3}$.
+\item \emph{Ablations.} The batch-adaptive design \emph{underperforms} the fixed designs (E2 RMSE 4.91 vs.\ 0.87 at $N=5\times10^4$). Larger $m$ helps the weighted methods most (0.58 vs.\ 7.60 at $m=1000$); $K=100$ suits sharp proxies; $K=2000$ over-predicts.
+\end{enumerate}
+
+\textbf{Changes from the proposal.} E2 is defined at the draw level, so it nests the baseline exactly, and has a fallback guard. ``Without increasing under-prediction'' became a non-inferiority margin with a declared primary family and Holm correction. Proxy quality is measured by rare-mode recall@500 and a detection rate. We compare two proxy-guided design families instead of one. The grid is larger: 2000 paired trials per cell instead of at least 500, with $\eps$ chosen so that $N\eps$ spans values below and above 1. The budget counts draws, and we also report unique labels and effective sample size.
+
+\section{Where we are stuck}
+\begin{enumerate}
+\item \emph{Success criterion.} Given Surprise~1, should under-prediction non-inferiority apply only in the hidden-mode regime ($m\eps\ll1\lesssim N\eps$), or be judged by shortfall size rather than rate? Is $\delta=0.02$ sensible?
+\item \emph{Budget fairness.} Top-$K$ at $\alpha=0.2$ re-draws items: it grades about 375 unique tasks against uniform's 499, with an effective sample size of about 100. Should we compare methods at equal \emph{unique} labels?
+\item \emph{Adaptive design.} Its refit threshold (survival $10^{-3}$) lies in the bulk tail. We are unsure whether to retarget it near $1/N$ or drop adaptivity from scope.
+\item \emph{Theory.} Can the crossover recall be predicted from the effective sample size and the rare mode's mass under $q$? Is a consistency argument for E2 feasible in time?
+\end{enumerate}
+
+\section{Timeline}
+\textbf{11/13--19:} freeze the primary family and $\delta$; rerun on a fresh seed; equal-unique-label runs; decide adaptive scope (gate 11/19).\\
+\textbf{11/20--29} (Thanksgiving): Normal/lognormal-bulk robustness; fix or drop adaptive design; theory write-up; tag code 11/23.\\
+\textbf{11/30--12/6:} experiment freeze 12/1, final figures 12/3, report draft 12/6.\\
+\textbf{12/7--15:} 5-minute presentation (12/10 or 12/15); final report 12/15.
+
+\vspace{2pt}
+
+\vspace{-2pt}
+{\footnotesize
+\textbf{References.}
+[1] Jones et al., arXiv:2502.16797, 2025.
+[2] Schwarzer \& Niekum, arXiv:2605.15134, 2026.
+[3] Kossen et al., Active testing, ICML 2021.
+[4] Zhou et al., arXiv:2605.07002, 2026.
+[5] Ao et al., arXiv:2601.21471, 2026.
+[6] Angell et al., ICML 2026.
+[7] Eshra et al., arXiv:2609.33638, 2026.
+[8] Hesterberg, \emph{Technometrics} 37(2), 1995.
+\par}
+
+\end{document}
