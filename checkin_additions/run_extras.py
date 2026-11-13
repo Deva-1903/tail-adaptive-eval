@@ -29,6 +29,11 @@ SOFT = [SoftmaxDesign("softmax_a0.0", 0.0, 1.0), SoftmaxDesign("softmax_a0.2", 0
 
 
 def evaluate(cell, name, idx, w, y_pool, m, base, with_e2=True):
+    """Evaluate unchanged estimators and retain their fallback/resolution diagnostics.
+
+    ``resolved`` describes the empirical quantile read-off for E3/E3sn and for E2
+    when its guard selects E3; it is not an accuracy guarantee for a line fit.
+    """
     y = y_pool[idx]
     ws = weighted_sample(idx, y_pool, w)
     e1 = e1_unweighted(y, m, cell.k, cell.Ns)
@@ -38,11 +43,17 @@ def evaluate(cell, name, idx, w, y_pool, m, base, with_e2=True):
     for N in cell.Ns:
         guard = e2_unstable(info, cell.min_secant_ratio, N, cell.max_extrap_ratio)
         est = {"E1": e1[N][0], "E3": e3[N][0], "E3sn": e3s[N][0], "E2": e3[N][0] if guard else e2r[N]}
+        diagnostics = {
+            "E1": dict(degenerate=bool(e1[N][1]), guard=False, resolved=True),
+            "E2": dict(degenerate=False, guard=guard, resolved=bool(e3[N][1]) if guard else True),
+            "E3": dict(degenerate=False, guard=False, resolved=bool(e3[N][1])),
+            "E3sn": dict(degenerate=False, guard=False, resolved=bool(e3s[N][1])),
+        }
         for e, q in est.items():
             if e == "E2" and not with_e2:
                 continue
             rows.append(dict(base, method=name, estimator=e, N=N, Qhat=q, Q=cell.Q[N], err=q - cell.Q[N],
-                             guard=guard if e == "E2" else False, ess=kish_ess(w), distinct=len(ws.y),
+                             **diagnostics[e], ess=kish_ess(w), distinct=len(ws.y),
                              n_rare_draws=int(base["_rare"][idx].sum())))
     for r in rows:
         r.pop("_rare")

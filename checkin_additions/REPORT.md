@@ -62,8 +62,8 @@ Setting for the tables below: sep mixture, eps 2e-4, sigma_z 3, m 500, k 10, mai
 At N=50,000: softmax a=0 E1 2.55, E3 0.75, E2 0.81 (E1 under 0.16); top-K 0.2 E2 0.95, E3 0.73.
 Blind proxy (cell 21), N=10,000: softmax a=0 E1 4.70 (under 0.76, discovery 0.032), E2 7.65 (0.99); softmax a=0.2 E1 4.61, E2 7.65 (0.98), discovery 0.056.
 
-- **Observations:** at T=1 the softmax is extremely sharp (about 22 distinct tasks, ESS 5 at alpha=0). It discovers the rare group as reliably as top-K with a good proxy, and unweighted E1 over-predicts less than for top-K (RMSE 2.9 vs 8.4 at alpha=0.2 top-K), because it concentrates on the very top proxy items, which are mostly rare tasks, so E1 sees a nearly rare-only sample. Weighted E2 and E3 are worse than top-K at N=10,000 because there are too few distinct labels (ESS 5). T was not tuned, only the default was run.
-- **Effect on claim:** supports with a caveat. Weighting still helps at N=50,000 and blind proxies still do not help, but at N=10,000 an unweighted score-proportional E1 (RMSE 2.9) is a stronger naive baseline than the top-K naive baseline (5.84) and narrows the gap to E2 (1.65). The check-in should not describe the naive baseline as uniformly bad.
+- **Observations:** at T=1 the softmax is extremely sharp (about 22 distinct tasks, ESS 5 at alpha=0). It discovers the rare group as reliably as top-K with a good proxy, and unweighted E1 has lower RMSE (2.89 vs 8.37 for top-K alpha=0.2 at N=10,000). However, E1 returns the sample maximum in **61.2% of the 500 trials** at alpha=0 (59.6% at alpha=0.2): all top 10 draw scores are identical, so its inverse-OLS line is undefined. The regenerated [extras table](extras_tables.md) records this as `degenerate_rate`. These RMSEs therefore summarize a mixture of fitted forecasts and sample-maximum fallbacks; they do not establish the accuracy of the fitted line alone. Weighted E2 and E3 are worse than top-K at N=10,000 in this sharply concentrated setting. T was not tuned, only the default was run.
+- **Effect on claim:** supports with a caveat. Weighting still helps at N=50,000 and the blind proxy still fails to improve rare-group discovery, but at N=10,000 softmax alpha=0 + E1, including its fallback (RMSE 2.89), is a stronger naive baseline than top-K alpha=0 + E1 (5.84) and narrows the gap to top-K alpha=0.2 + E2 (1.65). The check-in should report both the competitive error and the frequent fallback.
 
 ## 5. Equal distinct-label comparison
 
@@ -104,7 +104,7 @@ Discovery: matched uniform 0.068 vs guided 1.000. Blind (cell 21), N=10,000: mat
 
 ## Overall
 
-All six items support the headline claim (good proxy: E2 and E3 beat uniform+E1, with intervals that do not overlap and with matched labels; blind proxy: no help, under-prediction 0.99), with one caveat from item 4: a sharp score-proportional proxy-only baseline with unweighted E1 is much stronger at N=10,000 (RMSE 2.9) than the top-K naive baseline, so describe "naive proxy-only" carefully.
+All six items support the headline claim (good proxy: E2 and E3 beat uniform+E1, with intervals that do not overlap and with matched labels; blind proxy: no help, under-prediction 0.99), with one caveat from item 4: softmax alpha=0 + E1 is much stronger at N=10,000 (RMSE 2.89) than the top-K naive baseline, but uses its sample-maximum fallback in 61.2% of trials. This is a competitive baseline result with frequent fallback, not evidence that its inverse-OLS fit is reliably accurate.
 
 ## Failed or skipped
 
