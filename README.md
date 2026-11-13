@@ -142,7 +142,6 @@ proxy-guided designs, which is where the fix applies; none of the numbers quoted
 | [`690s_Project.pdf`](690s_Project.pdf) | The one-page proposal | What we promised and the original hypotheses |
 | [`checkin/checkin.pdf`](checkin/checkin.pdf) | The 2-page check-in (12 Nov 2026) | Current status: results, progress on each hypothesis, surprises, open questions, timeline |
 | [`plan/project_plan.pdf`](plan/project_plan.pdf) | 32-page plan with a theory guide (sections T1–T11) | The statistics behind the method, milestones, who does what |
-| [`plan/project_review.txt`](plan/project_review.txt) | An independent review of the plan | Which claims in the plan were corrected, and why |
 | [`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md) | Ablation tables | Effect of budget `m`, fit points `k`, proxy budget `K`, adaptive design |
 
 <details>
@@ -184,13 +183,17 @@ experiments/
   configs/              pilot.yaml (2 cells), main.yaml (72 cells), ablate.yaml (36 cells)
   run_cell.py           run the trials of one cell (or all of them)
   make_tasks.py         expand a config into Slurm array tasks
-scripts/              aggregate.py, plots.py, ablation_report.py, calibrate_proxy.py, sync_unity.sh
-slurm/                job scripts for the UMass Unity cluster
-tests/                31 sanity checks (see below)
+scripts/              aggregate.py, plots.py, ablation_report.py, calibrate_proxy.py, add_cis.py,
+                      recompute_headline.py, sync_unity.sh
+slurm/                job scripts for the Unity cluster
+tests/                sanity checks (see below)
 results/summary/      per-cell summaries, paired comparisons, primary-family test (committed)
+results/raw_sample/   200 raw trials for each of the three headline cells (committed)
 figures/              all figures and the ablation tables (committed)
 checkin/              the check-in: LaTeX source, PDF, figure script
-plan/                 plan, explainer, review
+checkin_additions/    extra runs behind the check-in: softmax baseline, matched-label comparison,
+                      blow-up reproduction, with their outputs
+plan/                 the plan and the plain-language explainer (PDFs)
 ```
 
 ## Run it yourself
@@ -199,7 +202,7 @@ On a laptop (the pilot takes about a minute):
 
 ```bash
 pip install -e ".[dev]"
-pytest                                                    # 31 sanity checks, a few seconds
+pytest                                                    # sanity checks, a few seconds
 python experiments/run_cell.py --config experiments/configs/pilot.yaml --all --out-dir results/raw/pilot
 python scripts/aggregate.py results/raw/pilot --out-dir results/summary/pilot --config experiments/configs/pilot.yaml
 python scripts/plots.py results/summary/pilot --out figures/pilot
@@ -263,7 +266,7 @@ forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and g
   at equal numbers of distinct gold labels; decide whether the adaptive design stays in scope.
 - **20–29 Nov:** Normal and lognormal ordinary scores as a robustness check; theory write-up.
 - **30 Nov – 6 Dec:** experiment freeze (1 Dec), final figures (3 Dec), report draft (6 Dec).
-- **7–15 Dec:** 5-minute presentation (10 or 15 Dec); final report due 15 Dec.
+- **15 Dec:** final report due.
 
 ## References
 
