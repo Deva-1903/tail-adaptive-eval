@@ -43,10 +43,10 @@ Evaluators can afford only $m$ expensive (``gold'') safety evaluations before de
 \textbf{Literature.} We studied [1,2] in depth, especially S\&N's split of forecast error into rank, curvature, and occupancy terms; the occupancy term is the hidden-mode failure we target. We also covered selective evaluation [3,4], proxy-plus-audit inference [5], rare-event estimation for language models [6,7], and defensive-mixture importance sampling [8].
 
 \textbf{Setup.} Scores follow $F=(1-\eps)\,\mathrm{Exp}(1)+\eps\,\mathcal N(\mu,1)$ with $\mu=16$ (separated) or $12$ (overlapping), $n=10^5$ tasks, noisy proxy scores, and $m=500$ gold draws with replacement from $q_t=\alpha/n+(1-\alpha)g_t$ (top-$K$ or rank-exponential $g_t$, $K=500$). For $\alpha>0$, weights $w_t=1/(n\,q_t)\le1/\alpha$. Uniform's no-hit probability is approximately $(1-\eps)^m\approx0.905$ at $\eps=2\times10^{-4}$ (0.907 measured). In no-hit trials E1 forecasts 10.7 on average instead of $Q(10^4)=16.0$; the overall mean is 12.7 because the few trials that find the mode overshoot.
-\textbf{E1} fits $\log(j/(m+1))$ on the top $k=10$ scores, then inverts at $\log(1/N)$. \textbf{E2raw} replaces $j$ with cumulative weight $C_j$; \textbf{E2} falls back to the weighted empirical quantile \textbf{E3} if a unit-free secant/over-extrapolation test flags instability. Written so far: E2raw nests E1, the $1/\alpha$ weight bound, and fixed-proposal discovery; consistency of E2 remains open.
+\textbf{E1} fits $\log(j/(m+1))$ on the top $k=10$ scores, then inverts at $\log(1/N)$. \textbf{E2raw} replaces $j$ with cumulative weight $C_j$; \textbf{E2} falls back to the weighted empirical quantile \textbf{E3} if a unit-free secant/over-extrapolation test flags instability. We have written up that E2raw nests E1, the $1/\alpha$ weight bound, and fixed-proposal discovery; consistency of E2 remains open.
 
-\textbf{Pipeline.} The package \texttt{tailsim} has 39 tests. Sanity checks confirm exact $Q(N)$ against Monte Carlo, E1's rank-term bias (0.79 vs.\ S\&N's 0.793), E2raw $=$ E1 under unit weights, unbiased fixed-threshold weighted survival with full support, the weight bound, and fixed-proposal discovery. The \emph{main grid} has 72 cells (2 mixtures $\times$ 3 $\eps$ $\times$ 4 noise levels $\times$ 3 detection rates), each with 2000 paired trials, 7 designs and E1/E2/E3 (plus E2raw diagnostics), at $N\in\{10^4,5\times10^4\}$; an \emph{ablation} grid has 36 cells $\times$ 1000 trials.
-\textbf{Added this week:} bootstrap and Wilson 95\% intervals; committed raw data for 200 trials per headline cell and a script rebuilding that subset's table; a blind-proxy blow-up regression test; a softmax baseline; an equal-distinct-label comparison; and self-normalised E3 (RMSE 1.88 vs.\ 1.90 at $\alpha=0.2$, $N=10^4$).
+\textbf{Pipeline.} We built the simulator (\texttt{tailsim}) and verified exact $Q(N)$ against Monte Carlo, E1's rank-term bias (0.79 vs.\ S\&N's 0.793), E2raw $=$ E1 under unit weights, unbiased fixed-threshold weighted survival with full support, the weight bound, and fixed-proposal discovery. The \emph{main grid}, run on the Unity cluster, has 72 cells (2 mixtures $\times$ 3 $\eps$ $\times$ 4 noise levels $\times$ 3 detection rates), each with 2000 paired trials, 7 designs and E1/E2/E3 (plus E2raw diagnostics), at $N\in\{10^4,5\times10^4\}$; an \emph{ablation} grid has 36 cells $\times$ 1000 trials.
+\textbf{This week we added} bootstrap and Wilson 95\% intervals; raw per-trial data for 200 trials per headline cell with a script that rebuilds that subset's table; a reproduction of the blind-proxy blow-up; a softmax baseline; an equal-distinct-label comparison; and self-normalised E3 (RMSE 1.88 vs.\ 1.90 at $\alpha=0.2$, $N=10^4$).
 
 \begin{table}[h]
 \centering\small
@@ -89,11 +89,11 @@ Top-$K$, $\alpha=0.2$ + E3 & 1.90 [1.65, 2.13] & 0.61 & 1.00\\
 \end{table}
 
 \section{Hypotheses and progress}
-H0--H2 are the three claims of our proposal. The H1 rule was specified before the full grid: approximate one-sided paired-bootstrap tests for lower RMSE, non-inferior under-prediction (margin 0.02) and lower mean shortfall, combined by intersection--union with Holm correction over 4 comparisons.
+H0--H2 are the three claims of our proposal. We specified the H1 rule before running the full grid: approximate one-sided paired-bootstrap tests for lower RMSE, non-inferior under-prediction (margin 0.02) and lower mean shortfall, combined by intersection--union with Holm correction over 4 comparisons.
 \begin{itemize}
 \item \textbf{Discovery mechanism (H0).} \emph{Supported.} In the main cell, guided sampling raises per-draw rare-mode probability from $2\times10^{-4}$ to 0.031 and trial-level discovery from 0.09 to 1.00. This matches $1-(1-q(R))^m$ for a fixed proposal conditional on the pool, with $R$ its rare items.
 \newpage
-\item \textbf{H1, informative proxy: lower RMSE without more under-prediction.} \emph{Supported} in the main cell. All 4 Holm-corrected tests pass ($p_{\rm Holm}=0.002$): top-$K$, $\alpha\in\{0.2,0.5\}$ + E2 against uniform + E1, at both $N$, for separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$ and full detection. RMSE falls by 5.6--8.4, the too-low rate by 23--73 percentage points, and mean shortfall by 3.6--4.3. Both weighted methods' RMSE CIs lie below uniform's in Table~\ref{tab:ci}. Provisional: the family is not yet frozen jointly, and a fresh-seed confirmatory run is pending.
+\item \textbf{H1, informative proxy: lower RMSE without more under-prediction.} \emph{Supported} in the main cell. All 4 Holm-corrected tests pass ($p_{\rm Holm}=0.002$): top-$K$, $\alpha\in\{0.2,0.5\}$ + E2 against uniform + E1, at both $N$, for separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$ and full detection. RMSE falls by 5.6--8.4, the too-low rate by 23--73 percentage points, and mean shortfall by 3.6--4.3. Both weighted methods' RMSE CIs lie below uniform's in Table~\ref{tab:ci}. Provisional: we have not yet jointly frozen the family, and a fresh-seed confirmatory run is pending.
 \item \textbf{H2, blind proxy: advantage disappears or reverses.} \emph{Supported for under-prediction, mixed for RMSE.} Guided discovery is 0.07 vs.\ 0.09 for uniform, and across the four blind settings guided forecasts are too low in 99--100\% of trials against 79--86\% for uniform. The RMSE ratio to uniform is 0.86--1.20 at $N=10^4$ (7.42 vs.\ 7.55 in the main cell) but 0.60--0.85 at $5\times10^4$ (6.3 vs.\ 9.3), because uniform overshoots badly in the 9\% of trials where it finds the mode, so we report both.
 \item \textbf{Switch point (added in planning, Fig.~\ref{fig:tradeoff}).} Among sampled settings, at $N=10^4$ the RMSE gain is clear near recall 0.5 (ratio 0.53--0.58, against 0.89--0.99 near recall 0.32), but the too-low rate improves only from recall 0.63. At $5\times10^4$ both improve from recall 0.16 upward.
 \item \textbf{Pending.} Fresh-seed confirmatory rerun; Normal and lognormal bulk robustness runs.
@@ -111,17 +111,17 @@ H0--H2 are the three claims of our proposal. The H1 rule was specified before th
 \section{Surprises and changes}
 \begin{enumerate}
 \item \emph{Unguarded E2 explodes under a blind proxy:} in the first 300 blind-proxy trials the largest forecast is 4,365 against a truth of 16.0 (5 of 300 exceed twice the truth). In that trial, a rare item outside the proxy top-$K$ (weight 5) tops nine top-$K$ items of weight 0.006. The guard removes the blow-up, but forecasts are still too low in 99.3\% of trials at $N=10^4$ and 100\% at $5\times10^4$.
-\item \emph{A sharp naive baseline is competitive.} Softmax ($T=1$, $\alpha=0$) + E1 reaches RMSE 2.9 at $N=10^4$, but E1 uses its sample-maximum fallback in 61\% of these trials because the top scores are identical. Only $T=1$ was tried.
+\item \emph{A sharp naive baseline is competitive.} Softmax ($T=1$, $\alpha=0$) + E1 reaches RMSE 2.9 at $N=10^4$, but E1 uses its sample-maximum fallback in 61\% of these trials because the top scores are identical. We tried only $T=1$.
 \item \emph{Matching label counts preserves the gain in the main cell.} Guided testing grades about 375 distinct tasks against 499 for uniform; matching uniform's count per trial barely changes RMSE (7.40 to 7.39).
-\item \emph{Weighting can raise under-prediction where uniform was not failing} (bulk-level $Q=9.90$, $\eps=5\times10^{-5}$, $N=10^4$, top-$K$ $\alpha=0.2$ + E2 vs.\ uniform + E1: too-low rate 0.42 to 0.62 while RMSE falls 4.68 to 1.91). \textbf{Change:} ``without increasing under-prediction'' became a declared non-inferiority margin.
+\item \emph{Weighting can raise under-prediction where uniform was not failing} (bulk-level $Q=9.90$, $\eps=5\times10^{-5}$, $N=10^4$, top-$K$ $\alpha=0.2$ + E2 vs.\ uniform + E1: too-low rate 0.42 to 0.62 while RMSE falls 4.68 to 1.91). \textbf{Change:} we turned ``without increasing under-prediction'' into a declared non-inferiority margin.
 \item \emph{Adaptivity has not improved on fixed sampling.} In the informative ablation cell ($m=500$, $k=10$, $N=5\times10^4$), batch-adaptive + E2 has RMSE 4.91 versus fixed top-$K$'s 0.87 ($\alpha=0.2$); we will revisit its refit target or drop it.
 \end{enumerate}
 
 \section{Where we are stuck}
 \begin{enumerate}
-\item \emph{Switch point.} Define it concretely: the proxy recall of the rare mode (or noise $\sigma_z$) at which guided testing stops beating uniform. Is it one number across $N$ and $\eps$, or only per setting?
+\item \emph{Switch point.} We want a concrete definition: the proxy recall of the rare mode (or noise $\sigma_z$) at which guided testing stops beating uniform. Is it one number across $N$ and $\eps$, or only per setting?
 \item \emph{Fair naive baseline.} How sharp should the softmax baseline be, and should we tune its temperature $T$?
-\item \emph{Scope.} Is the synthetic study enough, or is a realistic language-model extension needed?
+\item \emph{Scope.} Is our synthetic study enough, or do we need a realistic language-model extension?
 \item \emph{Blind proxy.} The guard fires in only 2\% of main-cell blind trials, yet forecasts are too low in 99\%. Can an evaluator detect proxy blindness and abstain, or construct calibrated uncertainty bounds?
 \end{enumerate}
 
@@ -130,7 +130,6 @@ H0--H2 are the three claims of our proposal. The H1 rule was specified before th
 \item \textbf{11/19:} freeze the primary family and margin; fresh-seed rerun; decide the adaptive design's scope.
 \item \textbf{11/20--29:} switch-point map over recall, $N$ and $\eps$; blind-proxy warning-sign check; Normal and lognormal bulk robustness; theory write-up.
 \item \textbf{12/1--12/6:} experiment freeze (12/1), final figures (12/3), report draft (12/6).
-\item \textbf{12/10 or 12/15:} 5-minute presentation.
 \item \textbf{12/15:} final report due.
 \end{itemize}
 
