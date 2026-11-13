@@ -148,3 +148,32 @@ def _draw_adaptive(pool: Pool, design: Design, u: np.ndarray) -> Draws:
             if np.isfinite(g_new).all() and g_new.sum() > 0:
                 g = g_new / g_new.sum()
     return Draws(idx=np.concatenate(idx_all), q=np.concatenate(q_all), n=n)
+
+
+# ---------------------------------------------------------------------------
+# score-proportional proxy-only baseline (additive; not part of the main grid)
+# ---------------------------------------------------------------------------
+@dataclass(frozen=True)
+class SoftmaxDesign:
+    """Proxy part g(i) proportional to exp(z_i / T), mixed with uniform: q = alpha/n + (1 - alpha) g."""
+    name: str
+    alpha: float = 0.0
+    T: float = 1.0
+
+    def __post_init__(self):
+        if not 0.0 <= self.alpha <= 1.0:
+            raise ValueError("alpha must be in [0, 1]")
+        if self.T <= 0:
+            raise ValueError("T must be positive")
+
+
+def softmax_q(pool: Pool, design: SoftmaxDesign) -> np.ndarray:
+    s = pool.z / design.T
+    g = np.exp(s - s.max())
+    return mix(g / g.sum(), design.alpha)
+
+
+def draw_softmax(pool: Pool, design: SoftmaxDesign, u: np.ndarray) -> Draws:
+    q = softmax_q(pool, design)
+    idx = inverse_cdf_draw(q, u)
+    return Draws(idx=idx, q=q[idx], n=pool.n)

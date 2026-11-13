@@ -1,0 +1,139 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=0.65in,top=0.55in,bottom=0.6in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\rmdefault}{ptm}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[font=small,labelfont=bf,skip=2pt]{caption}
+\usepackage[compact]{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\titleformat{\section}{\normalsize\bfseries}{\thesection}{0.5em}{}
+\titlespacing*{\section}{0pt}{5pt}{2pt}
+\setlist{nosep,leftmargin=1.2em}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{3pt}
+\pagestyle{empty}
+\setlength{\intextsep}{5pt}
+\setlength{\textfloatsep}{5pt}
+\setlength{\abovecaptionskip}{2pt}
+
+\newcommand{\eps}{\varepsilon}
+\newcommand{\Qh}{\widehat{Q}}
+
+\begin{document}
+
+\begin{center}
+{\large\bfseries When Does Adaptive Evaluation Improve Extreme-Tail Safety Forecasting?}\\[2pt]
+Deva Anand \quad Kaushik Parthasarathy \qquad CS 690S: AI Alignment, Fall 2026 \qquad Project check-in
+\end{center}
+\vspace{-6pt}
+
+\section{Summary and core contribution}
+Evaluators can afford only $m$ expensive (``gold'') safety evaluations before deployment, yet must forecast the one-in-$N$ risk quantile $Q(N)=F^{-1}(1-1/N)$ at deployment scale. The extrapolator of Jones et al.~[1], analysed by Schwarzer and Niekum (S\&N)~[2], under-predicts when a rare high-severity mode never appears among the evaluated tasks. In a controlled simulator we ask whether choosing \emph{which} tasks to evaluate with a cheap proxy, and correcting that choice with importance weights, fixes this, and when it backfires. Contributions:
+(i)~a sampling-aware inverse-OLS extrapolator (E2) that reduces \emph{exactly} to the published one under uniform sampling, with a unit-free stability guard;
+(ii)~a paired simulation study over proxy quality, rare-mode prevalence $\eps$, tail overlap, and $N$;
+(iii)~evidence that gains hinge on the proxy's recall of the rare mode, and that a proxy blind to it gives no gain and makes forecasts too low almost always.
+
+\section{Work completed and initial results}
+\textbf{Setup.} Scores follow $F=(1-\eps)\,\mathrm{Exp}(1)+\eps\,\mathcal N(\mu,1)$ with $\mu=16$ (separated) or $12$ (overlapping), $n=10^5$ tasks, noisy proxy scores, and $m=500$ gold draws with replacement from $q_t=\alpha/n+(1-\alpha)g_t$ (proxy-guided top-$K$ or rank-exponential $g_t$, $K=500$), so weights $w_t=1/(n\,q_t)\le1/\alpha$. Uniform sampling misses the mode with probability $(1-\eps)^m\approx0.905$ at $\eps=2\times10^{-4}$ (we measure 0.904). When it does, E1 forecasts about 10.9 (mean 10.85 over those trials) instead of $Q(10^4)=16.0$; averaged over all trials the mean is 12.9, because the few lucky trials overshoot.
+\textbf{E1} is the published fit of $\log(j/(m+1))$ on the top $k=10$ scores, inverted at $\log(1/N)$; \textbf{E2} replaces $j$ by the cumulative weight $C_j$ of the $j$ highest draws ($C_j=j$ recovers E1) and falls back to E3 if a unit-free secant/over-extrapolation test flags the fit; \textbf{E3} is the weighted empirical quantile.
+
+\textbf{Pipeline.} The package \texttt{tailsim} has 38 tests (the 31 in CI plus 7 added this week). Sanity checks confirm exact $Q(N)$ against Monte Carlo, E1's rank-term bias (0.79 vs.\ S\&N's 0.793), E2 $=$ E1 under unit weights, unbiased weighted survival, $w\le1/\alpha$, and the discovery formula. The \emph{main grid} has 72 cells (2 mixtures $\times$ 3 $\eps$ $\times$ 4 proxy noise levels $\times$ 3 detection rates) with 2000 paired trials each (7 designs and 3 estimators share one pool and random numbers) at $N\in\{10^4,5\times10^4\}$; an \emph{ablation} grid has 36 cells $\times$ 1000 trials.
+\textbf{Added this week:} bootstrap and Wilson 95\% intervals; a committed 200-trial raw sample with a script that rebuilds the headline table; a regression test for the blind-proxy weight blow-up; a score-proportional (softmax) baseline; an equal-distinct-label uniform comparison; and a self-normalised E3 (neutral at $\alpha=0.2$: RMSE 1.88 vs.\ 1.90 at $N=10^4$).
+
+\begin{table}[h]
+\centering\small
+\caption{Main run (2000 paired trials): separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$, $m=500$. RMSE of $\Qh(N)$ with $P(\Qh<Q)$ in parentheses; $Q(10^4)=16.00$, $Q(5\times10^4)=17.28$.}
+\label{tab:main}
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+& \multicolumn{2}{c}{proxy sees all rare} & \multicolumn{2}{c}{sees half} & \multicolumn{2}{c}{blind}\\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(l){6-7}
+Design + estimator & $N=10^4$ & $5\times10^4$ & $10^4$ & $5\times10^4$ & $10^4$ & $5\times10^4$\\
+\midrule
+Uniform + E1 (baseline) & 7.62 (.86) & 9.36 (.81) & 7.62 (.86) & 9.43 (.79) & 7.55 (.86) & 9.27 (.80)\\
+Top-$K$, $\alpha=0$ + E1 (naive) & 6.04 (.00) & 7.03 (.00) & 13.56 (.00) & 17.81 (.00) & 4.71 (.50) & 6.49 (.41)\\
+Top-$K$, $\alpha=0.2$ + E2 & \textbf{1.53} (.55) & 0.93 (.28) & 4.40 (.92) & 1.71 (.29) & 7.42 (.99) & 6.26 (1.00)\\
+Top-$K$, $\alpha=0.2$ + E3 & 1.77 (.60) & \textbf{0.65} (.57) & 4.81 (.94) & 1.37 (.78) & 7.47 (.99) & 6.72 (.99)\\
+\midrule
+Rare mode found: uniform / top-$K$ & \multicolumn{2}{c}{0.09 / 1.00} & \multicolumn{2}{c}{0.10 / 0.997} & \multicolumn{2}{c}{0.09 / 0.07}\\
+\bottomrule
+\end{tabular}
+\vspace{-4pt}
+\end{table}
+
+\begin{table}[h]
+\centering\small
+\caption{Added check (500 paired trials, good proxy, $\eps=2\times10^{-4}$, $N=10^4$, 95\% bootstrap CIs). The matched row gives uniform 375 distinct labels, as many as top-$K$ receives.}
+\label{tab:ci}
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Design + estimator & RMSE [95\% CI] & too low & rare mode found\\
+\midrule
+Uniform + E1 & 7.40 [6.97, 7.83] & 0.87 & 0.09\\
+Uniform matched to 375 distinct labels + E1 & 7.39 [6.88, 7.88] & 0.88 & 0.07\\
+Top-$K$, $\alpha=0.2$ + E2 & 1.65 [1.43, 1.89] & 0.56 & 1.00\\
+Top-$K$, $\alpha=0.2$ + E3 & 1.90 [1.65, 2.13] & 0.61 & 1.00\\
+\bottomrule
+\end{tabular}
+\vspace{-4pt}
+\end{table}
+
+\section{Hypotheses and progress}
+H0--H2 are from our project plan. The H1 rule was fixed in the run configuration before the full grid: one-sided paired-bootstrap tests for lower RMSE, non-inferior under-prediction (margin 0.02) and lower mean shortfall, combined by intersection--union with Holm correction over 4 comparisons.
+\begin{itemize}
+\item \textbf{Discovery mechanism (H0).} \emph{Supported.} Guided sampling raises per-draw discovery of the rare mode from 0.09 to 1.00 with an informative proxy; it matches the formula $1-(1-q(R))^m$.
+\item \textbf{H1, informative proxy: lower RMSE without more under-prediction.} \emph{Supported} in the main cell. All 4 Holm-corrected primary tests pass ($p=0.002$, the smallest value 2000 resamples can give). The four are top-$K$ with $\alpha\in\{0.2,0.5\}$ + E2 against uniform + E1, at both $N$, for separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$ and full detection: RMSE falls by 5.6--8.4, the too-low rate by 23--73 points, and mean shortfall by 3.6--4.3. The 500-trial rerun agrees (Table~\ref{tab:ci}). Provisional: the family is not yet frozen jointly and the fresh-seed rerun is pending.
+\item \textbf{H2, blind proxy: advantage disappears or reverses.} \emph{Supported.} Guided discovery is 0.07 vs.\ 0.09 for uniform, RMSE is unchanged at $N=10^4$ (7.42 vs.\ 7.55), and the too-low rate rises from about 0.86 to 0.99. RMSE alone is mixed at $5\times10^4$ (6.3 vs.\ 9.3) because uniform overshoots badly in the 9\% of trials where it finds the mode, so we report both.
+\item \textbf{Pending.} Fresh-seed confirmatory rerun; Normal and lognormal bulk robustness runs.
+\end{itemize}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.92\linewidth]{fig_tradeoff.pdf}
+\vspace{2pt}
+\caption{Top-$K$ ($\alpha=0.2$) + E2 against uniform + E1 over 12 proxy settings (separated tails, $\eps=2\times10^{-4}$), against the proxy's recall of rare items in its top 500.}
+\label{fig:tradeoff}
+\vspace{-6pt}
+\end{figure}
+
+\section{Surprises and changes}
+\begin{enumerate}
+\item \emph{Unguarded E2 explodes under a blind proxy:} in a 300-trial rerun the largest forecast is 4,365 against a truth of 16.0 (5 of 300 trials exceed twice the truth), because one weight-5 patrol item tops nine weight-0.01 items. The guard removes the blow-up, but guarded forecasts are still too low in 99.3\% of trials at $N=10^4$ and 100\% at $5\times10^4$.
+\item \emph{The ``naive'' baseline is not uniformly bad.} Ours is top-$K$ from the proxy ranking; a sharp score-proportional (softmax, $T=1$) baseline with unweighted E1 reaches RMSE about 2.9 at $N=10^4$ (only $T=1$ tried).
+\item \emph{Label count is not the explanation.} Guided designs grade about 375 distinct tasks against 499 for uniform, but matching uniform to 375 barely changes it (RMSE 7.40 to 7.39).
+\item \emph{Weighting can raise under-prediction where uniform was not failing} (bulk-level $Q=9.90$, $\eps=5\times10^{-5}$, $N=10^4$, top-$K$ $\alpha=0.2$ + E2 vs.\ uniform + E1: too-low rate 0.42 to 0.62 while RMSE falls 4.68 to 1.91). \textbf{Change:} ``without increasing under-prediction'' became a declared non-inferiority margin.
+\end{enumerate}
+
+\section{Where we are stuck}
+\begin{enumerate}
+\item \emph{Switch point.} Define it concretely: the proxy recall of the rare mode (or noise $\sigma_z$) at which guided testing stops beating uniform. Is it one number across $N$ and $\eps$, or only per setting?
+\item \emph{Fair naive baseline.} How sharp should a score-proportional baseline be, and should we tune the temperature $T$?
+\item \emph{Scope.} Is the synthetic study enough, or is a realistic language-model extension needed?
+\item \emph{Blind proxy.} How to handle the guard's persistent under-prediction when the proxy cannot see the rare mode.
+\end{enumerate}
+
+\section{Timeline}
+\begin{itemize}
+\item \textbf{11/19:} freeze the primary family and margin; fresh-seed rerun; decide the adaptive design's scope.
+\item \textbf{11/20--29:} Normal and lognormal bulk robustness; theory write-up.
+\item \textbf{12/1--12/6:} experiment freeze (12/1), final figures (12/3), report draft (12/6).
+\item \textbf{12/10 or 12/15:} 5-minute presentation.
+\item \textbf{12/15:} final report due.
+\end{itemize}
+
+\vspace{2pt}
+{\footnotesize
+\textbf{References.}
+[1] Jones et al., arXiv:2502.16797, 2025.
+[2] Schwarzer \& Niekum, arXiv:2605.15134, 2026.
+}
+
+\end{document}

@@ -1,0 +1,11 @@
+cell 21 (sep, eps 2e-4, sigma 3, detect 0), top-K alpha 0.2, 300 trials, root_seed 6900
+
+N = 10000  truth Q = 16.001
+  unguarded E2raw: max forecast 4364.6 (trial 107, extrap_ratio 412, max_w 5.0, ESS 105); trials with forecast > 2x truth: 5 of 300; RMSE 483.2
+  guarded E2:      max forecast 17.11; guard fired in 0.017 of trials; fraction below truth 0.993 (298 of 300); RMSE 7.42
+
+N = 50000  truth Q = 17.282
+  unguarded E2raw: max forecast 5885.6 (trial 107, extrap_ratio 556, max_w 5.0, ESS 105); trials with forecast > 2x truth: 5 of 300; RMSE 652.0
+  guarded E2:      max forecast 17.11; guard fired in 0.017 of trials; fraction below truth 1.000 (300 of 300); RMSE 6.30
+
+guarded E2 below truth at BOTH N in the same trial: 0.993
