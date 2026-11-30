@@ -1,0 +1,49 @@
+# Bulk robustness: main grid with a lognormal bulk at eps=2e-4 (seed and settings otherwise as main.yaml).
+# rare_mu is placed where the bulk survival matches exp's: S0(mu) = e^-16 (sep) and e^-12 (overlap).
+# Main grid (plan section 4). Within every trial: all designs x estimators x N, on one shared pool.
+name: robust_lognormal
+n: 100000
+m: 500
+k: 10
+Ns: [10000, 50000]
+trials_per_cell: 2000
+chunk_size: 500
+root_seed: 6900
+# E2 guard (unit-free; E2 falls back to E3 if either fires). Uniform E1 extrapolates 1.3-2.0 windows.
+e2_min_secant_ratio: 0.2   # fitted |slope| < 0.2 x endpoint-secant slope
+e2_max_extrap_ratio: 5.0   # target lies > 5 fit-window widths (log-survival) beyond the deepest point
+recall_K: 500
+
+grid:
+  mixture:
+    - {label: sep, bulk: lognormal, bulk_scale: 1.0, rare_mu: 177.21, rare_sigma: 1.0}
+    - {label: overlap, bulk: lognormal, bulk_scale: 1.0, rare_mu: 79.23, rare_sigma: 1.0}
+  eps: [2.0e-4]
+  # sigma_z calibrated (detect=1, sep, 30 pools): recall@500 ~ 1.00, 0.98, 0.63, 0.34
+  proxy:
+    - {sigma: 10.0, detect: 1.0}
+    - {sigma: 40.0, detect: 1.0}
+    - {sigma: 60.0, detect: 1.0}
+    - {sigma: 80.0, detect: 1.0}
+    - {sigma: 10.0, detect: 0.5}
+    - {sigma: 40.0, detect: 0.5}
+    - {sigma: 60.0, detect: 0.5}
+    - {sigma: 80.0, detect: 0.5}
+    - {sigma: 10.0, detect: 0.0}
+    - {sigma: 40.0, detect: 0.0}
+    - {sigma: 60.0, detect: 0.0}
+    - {sigma: 80.0, detect: 0.0}
+
+designs: [topk_a0.2, topk_a0.5]
+  estimators: [E2]
+  delta_under: 0.02
+  fwer: 0.05
+
+designs:
+  - {name: uniform, family: uniform, alpha: 1.0}
+  - {name: topk_a0.0, family: topk, alpha: 0.0, K: 500}
+  - {name: topk_a0.2, family: topk, alpha: 0.2, K: 500}
+  - {name: topk_a0.5, family: topk, alpha: 0.5, K: 500}
+  - {name: rankexp_a0.0, family: rankexp, alpha: 0.0, K: 500}
+  - {name: rankexp_a0.2, family: rankexp, alpha: 0.2, K: 500}
+  - {name: rankexp_a0.5, family: rankexp, alpha: 0.5, K: 500}
