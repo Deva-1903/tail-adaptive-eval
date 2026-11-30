@@ -20,7 +20,7 @@ import numpy as np  # noqa: E402
 import pandas as pd  # noqa: E402
 
 KEY = ["mixture", "eps", "sigma_z", "detect", "N"]
-COLORS = {10000.0: "#2a78d6", 50000.0: "#eb6834"}
+N_COLORS = ("#2a78d6", "#eb6834")  # one per target N, in increasing N
 
 
 def table(summary_dir: Path, design: str, est: str) -> pd.DataFrame:
@@ -33,16 +33,13 @@ def table(summary_dir: Path, design: str, est: str) -> pd.DataFrame:
     d["ratio"] = w.rmse / base.rmse
     d["d_under"] = w.under - base.under
     d["win_rmse"] = cc.p_rmse < 0.05
-    d["win"] = cc.h1_pass_unadjusted.astype(bool)
+    d["win"] = cc.h1_pass_unadjusted
     return d.reset_index()
 
 
 def switch(g: pd.DataFrame, col: str) -> tuple[float, float]:
-    lost = g[~g[col]]
-    if not len(lost):
-        return np.nan, g.recall_K.min()
-    above = g[g.recall_K > lost.recall_K.max()]
-    return lost.recall_K.max(), above.recall_K.min() if len(above) else np.nan
+    last_loss = g.recall_K[~g[col]].max()  # NaN if nothing loses
+    return last_loss, g.recall_K[~(g.recall_K <= last_loss)].min()  # NaN if the top setting loses
 
 
 def switch_points(d: pd.DataFrame) -> pd.DataFrame:
@@ -59,21 +56,22 @@ def switch_points(d: pd.DataFrame) -> pd.DataFrame:
 
 def plot(d: pd.DataFrame, sp: pd.DataFrame, out: Path, title: str):
     mixes, epss = sorted(d.mixture.unique(), reverse=True), sorted(d.eps.unique())
-    # one RMSE row and one too-low row per mixture
-    panels = [(mix, m) for mix in mixes for m in ("ratio", "d_under")]
+    colors = dict(zip(sorted(d.N.unique()), N_COLORS, strict=True))
+    # one RMSE row and one too-low row per mixture: (mixture, metric, win column, switch column)
+    panels = [p for mix in mixes for p in ((mix, "ratio", "win_rmse", "switch_rmse"),
+                                           (mix, "d_under", "win", "switch_h1"))]
     fig, axes = plt.subplots(len(panels), len(epss), figsize=(2.6 * len(epss), 1.9 * len(panels)),
                              sharex=True, squeeze=False)
-    for i, (mix, metric) in enumerate(panels):
-        wcol, scol = ("win_rmse", "switch_rmse") if metric == "ratio" else ("win", "switch_h1")
+    for i, (mix, metric, wcol, scol) in enumerate(panels):
         for j, eps in enumerate(epss):
             ax = axes[i, j]
-            for N, col in COLORS.items():
+            for N, col in colors.items():
                 g = d[(d.mixture == mix) & (d.eps == eps) & (d.N == N)]
                 ax.scatter(g.recall_K, g[metric], s=26, zorder=3, label=f"N={int(N):,}",
                            facecolor=np.where(g[wcol], col, "white"), edgecolor=col, linewidth=1.1)
-                x = sp[(sp.mixture == mix) & (sp.eps == eps) & (sp.N == N)][scol]
-                if len(x) and np.isfinite(x.iloc[0]):
-                    ax.axvline(x.iloc[0], color=col, lw=1, ls="--", zorder=2)
+                x = sp[(sp.mixture == mix) & (sp.eps == eps) & (sp.N == N)][scol].iloc[0]
+                if np.isfinite(x):
+                    ax.axvline(x, color=col, lw=1, ls="--", zorder=2)
             if metric == "ratio":
                 ax.axhline(1.0, color="#6b6a65", lw=1, zorder=1)
                 ax.set_yscale("log")
@@ -83,7 +81,6 @@ def plot(d: pd.DataFrame, sp: pd.DataFrame, out: Path, title: str):
             ax.grid(color="#e4e3df", lw=0.6, zorder=0)
             if j == 0:
                 ax.set_ylabel("RMSE / RMSE(unif)" if metric == "ratio" else "Δ P(too low)", fontsize=8)
-        axes[-1, 0].set_xlabel("proxy rare-mode recall@500")
     for ax in axes[-1]:
         ax.set_xlabel("proxy rare-mode recall@500")
     axes[0, 0].legend(frameon=False, fontsize=7, loc="lower left")

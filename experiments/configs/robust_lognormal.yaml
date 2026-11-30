@@ -1,6 +1,6 @@
 # Bulk robustness: main grid with a lognormal bulk at eps=2e-4 (seed and settings otherwise as main.yaml).
 # rare_mu is placed where the bulk survival matches exp's: S0(mu) = e^-16 (sep) and e^-12 (overlap).
-# Main grid (plan section 4). Within every trial: all designs x estimators x N, on one shared pool.
+# Exploratory: no `primary:` block (main's H1 family names sigma_z=3, absent here).
 name: robust_lognormal
 n: 100000
 m: 500

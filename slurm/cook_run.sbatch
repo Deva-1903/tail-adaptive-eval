@@ -12,17 +12,13 @@
 . /etc/profile          # not nounset-safe: load the environment before set -u
 module purge
 module load python/3.13.15
-source "$HOME/venvs/tailsim/bin/activate"
+source "${TAILSIM_VENV:-$HOME/venvs/tailsim}/bin/activate"
 set -euo pipefail
-: "${CFG:?CFG must be set}"
 cd "$SLURM_SUBMIT_DIR"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
-export TAILSIM_VERSION=$(cat VERSION 2>/dev/null || echo dev)
+export TAILSIM_VERSION=$(cat VERSION)   # written by sync_unity.sh push
 NAME=$(python -c "import yaml; print(yaml.safe_load(open('$CFG'))['name'])")
 NT=$(python experiments/make_tasks.py "$CFG")
 echo "config=$NAME tasks=$NT cpus=$SLURM_CPUS_PER_TASK version=$TAILSIM_VERSION"
-mkdir -p "results/raw/$NAME"
 xargs -P "$SLURM_CPUS_PER_TASK" -L 1 python experiments/run_cell.py < "experiments/tasks/$NAME.txt"
-python scripts/aggregate.py "results/raw/$NAME" --out-dir "results/summary/$NAME" --config "$CFG" --B 2000
-python scripts/plots.py "results/summary/$NAME" --out "figures/$NAME" --family topk
-python scripts/plots.py "results/summary/$NAME" --out "figures/$NAME/rankexp" --family rankexp
+bash slurm/postprocess.sh "$NAME" "$CFG"

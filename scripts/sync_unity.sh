@@ -2,6 +2,7 @@
 # Laptop <-> Unity sync (uses the `unity` host from ~/.ssh/config).
 #   bash scripts/sync_unity.sh push    # send code to ~/tail-adaptive-eval on Unity
 #   bash scripts/sync_unity.sh pull    # fetch results/summary and figures back
+# COOK: UNITY_HOST=cook UNITY_DIR=projects/tail-adaptive-eval bash scripts/sync_unity.sh push|pull
 set -euo pipefail
 REMOTE=${UNITY_HOST:-unity}
 RDIR=${UNITY_DIR:-tail-adaptive-eval}

@@ -1,5 +1,4 @@
 # Confirmatory rerun of the main grid on a fresh seed (identical to main.yaml except name and root_seed).
-# Main grid (plan section 4). Within every trial: all designs x estimators x N, on one shared pool.
 name: confirm
 n: 100000
 m: 500
