@@ -34,11 +34,6 @@ grid:
     - {sigma: 1.5, detect: 0.0}
     - {sigma: 2.4, detect: 0.0}
 
-designs: [topk_a0.2, topk_a0.5]
-  estimators: [E2]
-  delta_under: 0.02
-  fwer: 0.05
-
 designs:
   - {name: uniform, family: uniform, alpha: 1.0}
   - {name: topk_a0.0, family: topk, alpha: 0.0, K: 500}
