@@ -9,12 +9,12 @@
 #SBATCH --mem=48G
 #SBATCH --time=01:59:00
 #SBATCH --output=logs/%x_%j.out
-set -euo pipefail
-: "${CFG:?CFG must be set}"
-. /etc/profile
+. /etc/profile          # not nounset-safe: load the environment before set -u
 module purge
 module load python/3.13.15
 source "$HOME/venvs/tailsim/bin/activate"
+set -euo pipefail
+: "${CFG:?CFG must be set}"
 cd "$SLURM_SUBMIT_DIR"
 export OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
 export TAILSIM_VERSION=$(cat VERSION 2>/dev/null || echo dev)
