@@ -32,7 +32,7 @@ grid:
     - {sigma: 5.0, detect: 0.0}
     - {sigma: 7.0, detect: 0.0}
 
-# Confirmatory H1 family (PROPOSED: confirm with the team and freeze before the final run).
+# Confirmatory H1 family (FROZEN 2026-12-01: unchanged from the pre-run proposal; passed 4/4 on seeds 6900 and 6901).
 # Everything outside this family is exploratory. Test per member: one-sided paired-bootstrap p-values for
 #   RMSE better (d_rmse > 0), under-prediction non-inferior (d_under < delta_under), shortfall lower (< 0),
 # combined by intersection-union (max p), then Holm across the family at FWER `fwer`.
