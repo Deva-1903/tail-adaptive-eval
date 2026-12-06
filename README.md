@@ -18,12 +18,13 @@ the budget random as insurance, and then correct for having picked on purpose by
 (importance sampling). In a simulator where the true answer is known, we measure when this gives a better
 forecast of the worst-case risk and when it backfires.
 
-What we have found so far (first full run, still provisional):
+What we found (main grid, confirmed on a fresh seed; H1 frozen as declared before the run):
 
 - **A proxy that can see the rare kind helps a lot.** Forecast error drops by a factor of about 5 to 10, and
   forecasts are too low less often.
-- **A proxy that is blind to the rare kind makes things worse where it matters.** Weighted forecasts are too
-  low in 95–100% of trials, against 79–86% for random testing.
+- **A proxy that is blind to the rare kind makes things worse where it matters.** Top-K forecasts with weights are
+  too low in 98.6–99.7% of trials (92.5–99.7% over all weighted designs), against 79–86% for random testing.
+  Nothing the evaluator can see in its own run warns about this.
 - **Finding the rare kind is not enough.** A proxy that sees half of the rare examples still finds at least
   one in 99.7% of trials, yet the forecast for one of our two targets is too low 92% of the time.
 
@@ -94,10 +95,10 @@ Where each hypothesis stands:
 | | Hypothesis | Status |
 |---|---|---|
 | H0 | Proxy-guided sampling finds the rare kind more often | A sanity check. Discovery matches the formula `1 − (1 − q(R))^m` |
-| H1 | Informative proxy: lower RMSE without more under-prediction | **Supported in the main cell.** RMSE is lower by 5.6–8.4, the too-low rate by 23–73 points, mean shortfall by 3.6–4.3. All four comparisons declared before the run pass after Holm correction (p = 0.002) |
-| H2 | Blind proxy: the advantage disappears or reverses | **Supported for under-prediction** (95–100% too low, against 79–86%). **Mixed for RMSE**: 0.86–1.20× random testing at N = 10,000 but 0.60–0.85× at 50,000 |
+| H1 | Informative proxy: lower RMSE without more under-prediction | **Supported in the main cell.** RMSE is lower by 5.6–8.4, the too-low rate by 23–73 points, mean shortfall by 3.6–4.3. All four comparisons declared before the run pass after Holm correction (p = 0.002), and pass again on a fresh seed |
+| H2 | Blind proxy: the advantage disappears or reverses | **Supported for under-prediction** (top-K, `alpha = 0.2`: 98.6–99.7% too low, against 79–86%). **Mixed for RMSE**: 0.86–1.20× random testing at N = 10,000 but 0.60–0.85× at 50,000 |
 | H3 | There is a crossover in proxy quality | RMSE gains start at recall of about 0.3–0.5 for N = 10,000 and at almost any recall for 50,000. The too-low rate at N = 10,000 improves only once recall reaches about 0.6 |
-| H4 | A larger random share `alpha` buys robustness | **Not supported so far.** Going from 0.2 to 0.5 costs accuracy where the proxy is good and does not improve the worst case |
+| H4 | A larger random share `alpha` buys robustness | **Not supported.** Going from 0.2 to 0.5 costs accuracy where the proxy is good and does not improve the worst case. The batch-adaptive design is dropped from scope |
 
 Other things worth knowing before reading the numbers:
 
@@ -124,12 +125,53 @@ Other things worth knowing before reading the numbers:
 - **Budget fairness is an open question.** Top-K at `alpha = 0.2` redraws tasks, so it grades about 375
   distinct tasks against 499 for random testing.
 
-These results are provisional. The H1 comparison family was written into `main.yaml` before the full run but
-the two of us have not yet frozen it together, and the confirmatory rerun on a fresh seed is still to come.
+## Final runs (30 Nov)
+
+Run on the COOK cluster with the same code as the 12 Nov runs. Configs in `experiments/configs/`, summaries in
+`results/summary/<config>/`.
+
+**Fresh-seed confirmation (`confirm.yaml`, seed 6901, main used 6900).** The H1 family is frozen exactly as
+declared before the main run. All four comparisons pass again (Holm p = 0.002). Across every cell and main
+method, RMSE on the new seed over RMSE on the old one has median 1.00 and 90% of values within 0.95–1.05.
+Too-low rates moved by 0.005 (median), 0.045 at most.
+
+**Other ordinary-score shapes (`robust_normal.yaml`, `robust_lognormal.yaml`).** The rare mode sits where the
+bulk's tail probability matches the exp setup, and `sigma_z` is recalibrated per bulk to give the same
+recall@500. Headline cell, best-but-one proxy, RMSE / too-low rate:
+
+| Bulk | N | Random + E1 | Top-K 0.2 + E2 | Top-K 0.2 + E3 | Blind proxy + E2, too low |
+|---|---|---|---|---|---|
+| exp | 10,000 | 7.62 / 0.86 | 1.53 / 0.55 | 1.77 / 0.60 | 0.99 |
+| normal | 10,000 | 1.70 / 0.76 | 0.56 / 0.54 | 0.62 / 0.60 | 0.99 |
+| lognormal | 10,000 | 153 / 0.91 | 39.4 / 0.57 | 40.6 / 0.63 | 0.99 |
+
+Same pattern in all three. RMSE is in score units, so compare ratios to random testing, not raw values
+([`figures/report/robustness.png`](figures/report/robustness.png)).
+
+**Switch points (`scripts/switch_point.py`).** The lowest tested recall from which every better proxy also
+wins. In the headline cell the full H1 test switches at recall 0.63 (N = 10,000) and 0.16 (N = 50,000) with
+the exp bulk; 0.61–0.63 and 0.16–0.28 across the three bulks. Where random testing already does fine on the too-low rate
+(`eps = 1e-3`, or `Q(N)` among ordinary scores) there is no switch. All 43 settings with recall above 0.3 that
+fail the test fail on the too-low margin; only one also fails on RMSE. These are intervals between tested settings.
+
+**The lognormal cliff.** With a lognormal bulk, top-K + E2 is either close (87% of trials within 5) or lands
+in the bulk, about 117 below the rare mode. The 1-in-10,000 level is the middle of the roughly 20 rare tasks,
+so the forecaster has to see about half of them; it lands in the bulk in 94% of trials that see 3 and in none
+that see 10 or more ([`figures/report/lognormal_cliff.png`](figures/report/lognormal_cliff.png)). The same
+mechanism exists with the exp bulk, where the gap is only about 6. The E2 guard never fires on these trials.
+
+**Can the evaluator tell the proxy is blind? (`scripts/blind_check.py`)** No. With a fixed design the weights
+do not depend on proxy quality (effective sample size about 100, max weight 5, about 375 distinct tasks in
+every cell). The guard fires in 0.4–10% of blind runs against 0–2.5% otherwise, one bit per run. Per-trial
+signals (gap between E1 and E2, gap between E2 and E3, fit statistics) separate blind from informative with
+AUROC 0.51–0.65. Only the forecast itself separates them, and judging that needs the answer. A blind proxy's
+sample looks like a world with no rare kind; only the uniform part can contradict it, with chance at most
+`1 − (1 − eps)^(alpha·m)`: 2% at `eps = 2e-4`, 9.5% at `1e-3`.
+
 Everything is synthetic.
 
 **Where the numbers come from.** Every committed summary and figure is the output of one Unity run on
-12 Nov 2026 with code version `18a3c8f`. That run repeated the first one (code `0d3732e`, same seeds) after a
+12 Nov 2026 with code version `18a3c8f`; the 30 Nov COOK runs above use the same simulator code. That run repeated the first one (code `0d3732e`, same seeds) after a
 fix to how a line fit with no spread is detected. The main grid agrees with the first run to floating-point
 rounding and the H1 test is identical. In the ablation, the only rows that changed are E1 and unguarded E2 on
 proxy-guided designs, which is where the fix applies; none of the numbers quoted above moved.
@@ -180,16 +222,19 @@ src/tailsim/          the simulator (Python package)
   metrics.py            RMSE etc., paired bootstrap, the H1 test, Holm correction
   config.py             YAML config -> list of cells
 experiments/
-  configs/              pilot.yaml (2 cells), main.yaml (72 cells), ablate.yaml (36 cells)
+  configs/              pilot.yaml (2 cells), main.yaml (72 cells), ablate.yaml (36 cells), confirm.yaml
+                        (main on a fresh seed), robust_normal.yaml and robust_lognormal.yaml (24 cells each)
   run_cell.py           run the trials of one cell (or all of them)
   make_tasks.py         expand a config into Slurm array tasks
-scripts/              aggregate.py, plots.py, ablation_report.py, calibrate_proxy.py, add_cis.py,
+scripts/              aggregate.py, plots.py, ablation_report.py, switch_point.py, blind_check.py,
+                      report_figures.py, calibrate_proxy.py, add_cis.py,
                       recompute_headline.py, sync_unity.sh
-slurm/                job scripts for the Unity cluster
+slurm/                job scripts for Unity and COOK (cook_run.sbatch); postprocess.sh is shared
 tests/                sanity checks (see below)
 results/summary/      per-cell summaries, paired comparisons, primary-family test (committed)
-results/raw_sample/   200 raw trials for each of the three headline cells (committed)
-figures/              all figures and the ablation tables (committed)
+results/raw_sample/   200 raw trials for each of the three headline cells, and all 2,000 trials of
+                      lognormal cell 1 for the cliff figure (committed)
+figures/              all figures and the ablation tables; figures/report/ holds the report's table and figures
 checkin/              the check-in: LaTeX source, PDF, figure script
 checkin_additions/    extra runs behind the check-in: softmax baseline, matched-label comparison,
                       blow-up reproduction, with their outputs
@@ -262,10 +307,9 @@ forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and g
 
 ## Status and next steps
 
-- **By 19 Nov:** freeze the H1 family and the under-prediction margin together; rerun on a fresh seed; runs
-  at equal numbers of distinct gold labels; decide whether the adaptive design stays in scope.
-- **20–29 Nov:** Normal and lognormal ordinary scores as a robustness check; theory write-up.
-- **30 Nov – 6 Dec:** experiment freeze (1 Dec), final figures (3 Dec), report draft (6 Dec).
+- **Done:** experiment freeze (1 Dec), H1 frozen, confirm and robustness runs, report figures
+  (`python scripts/report_figures.py --out figures/report`).
+- **Dropped:** the batch-adaptive design and the doubly robust estimator.
 - **15 Dec:** final report due.
 
 ## References
