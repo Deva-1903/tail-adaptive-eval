@@ -23,3 +23,11 @@ plan/*.synctex.gz
 
 # personal notes
 notes/
+
+# report build artifacts
+report/*.aux
+report/*.log
+report/*.out
+report/*.fls
+report/*.fdb_latexmk
+report/*.synctex.gz

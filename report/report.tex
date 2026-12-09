@@ -1,0 +1,222 @@
+\documentclass[10pt]{article}
+\usepackage[letterpaper,margin=0.85in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\renewcommand{\rmdefault}{ptm}
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage[font=small,labelfont=bf,skip=3pt]{caption}
+\usepackage[compact]{titlesec}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage[hidelinks]{hyperref}
+
+\titlespacing*{\section}{0pt}{8pt}{3pt}
+\titlespacing*{\subsection}{0pt}{6pt}{2pt}
+\titleformat{\section}{\large\bfseries}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalsize\bfseries}{\thesubsection}{0.5em}{}
+\setlist{nosep,leftmargin=1.3em}
+\setlength{\parskip}{2pt}
+\setlength{\textfloatsep}{8pt}
+\setlength{\intextsep}{6pt}
+
+\newtheorem{proposition}{Proposition}
+\newtheorem{corollary}{Corollary}
+\theoremstyle{remark}
+\newtheorem*{remark}{Remark}
+
+\newcommand{\eps}{\varepsilon}
+\newcommand{\Qh}{\widehat{Q}}
+\newcommand{\Sh}{\widehat{S}}
+\newcommand{\Pb}{\mathbb{P}}
+\newcommand{\E}{\mathbb{E}}
+
+\title{\vspace{-1.2em}\Large\bfseries When Does Proxy-Guided Evaluation Improve\\ Extreme-Tail Safety Forecasting?}
+\author{Deva Anand \qquad Kaushik Parthasarathy\\[2pt] \small CS 690S: AI Alignment, Fall 2026, University of Massachusetts Amherst}
+\date{\vspace{-1.5em}}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent
+Before deployment, an evaluator can afford only a few hundred expensive (``gold'') safety evaluations, yet must forecast the one-in-$N$ worst-case risk at deployment scale. The extrapolation method of Jones et al.\ forecasts too low when a rare, high-severity failure mode never shows up among the evaluated tasks. A natural fix is to let a cheap proxy choose which tasks to evaluate and to correct for that choice with importance weights. In a controlled simulator with known ground truth, we ask when this helps and when it backfires. We propose a weighted version of the extrapolator, run a paired study over 72 settings plus a fresh-seed confirmation and robustness runs, and find that the outcome is governed by one quantity: the proxy's recall of the dangerous tail. With an informative proxy, guided testing cuts RMSE by a factor of 5 to 10 and lowers the rate of too-low forecasts (a pre-registered test passes on two seeds). With a proxy that cannot see the rare mode, forecasts are too low in 99\% of trials, against 79--86\% for random testing, and nothing in the evaluator's own data signals the problem. We show why: unless the small random share of the budget happens to hit a task the proxy missed, a proxy with tail recall $r$ forecasts the one-in-$rN$ quantile instead of the one-in-$N$ one. This also gives a usable rule. An evaluator who can vouch for a recall of at least $r_0$ should forecast at $N/r_0$, which in our runs sharply reduces the too-low rate whenever the vouched recall holds (from 80\% to 44\% at recall 0.63 with $r_0=0.5$).
+\end{abstract}
+
+\section{Introduction}
+Frontier-model evaluations increasingly ask about rare behaviour: a harmful completion that appears once in ten thousand queries is invisible in a few hundred test cases but certain at deployment scale. Jones et al.~\cite{jones2025} proposed forecasting such risks by fitting the upper tail of the observed risk scores and extrapolating to the deployment quantile $Q(N)$, the score exceeded once in $N$ queries. Schwarzer and Niekum~\cite{schwarzer2026} analysed that extrapolator and split its error into a rank term, a curvature term, and an occupancy term. The occupancy term is the failure we study: if a rare, high-severity mode is absent from the evaluated sample, no fit of the observed tail can see it, and the forecast is too low. For safety, a forecast that is too low is the dangerous direction.
+
+Evaluators often have a cheap signal of risk, such as a classifier score, an LLM judge, or a heuristic, that can be computed on every task. Using it to decide which tasks get the expensive gold evaluation, and correcting the resulting bias with importance weights, is standard in active testing~\cite{kossen2021} and in Monte Carlo practice~\cite{hesterberg1995}. Whether it helps \emph{extreme-quantile forecasting} is not obvious: weights inflate variance, the extrapolator is a regression on a handful of order statistics, and a proxy can be confidently wrong about precisely the failures that matter.
+
+\textbf{Question.} When does proxy-guided gold evaluation, with importance weighting, improve one-in-$N$ tail forecasts over uniform random evaluation, and when does it backfire? We answer in a simulator where the true $Q(N)$ is known exactly, so every forecast can be scored.
+
+\textbf{Contributions.}
+\begin{enumerate}
+\item A weighted inverse-OLS extrapolator (E2) that reduces exactly to the Jones et al.\ fit under unit weights, with a unit-free guard that falls back to a weighted empirical quantile when the fit is unstable (Section~\ref{sec:setup}).
+\item A paired simulation study over proxy quality, rare-mode prevalence, tail overlap and target $N$ (72 settings, 2{,}000 paired trials each), a pre-registered confirmatory test replicated on a fresh seed, and robustness runs with Normal and lognormal ordinary scores (Section~\ref{sec:results}).
+\item A missing-mass analysis showing that a proxy with tail recall $r$ turns the target into the one-in-$rN$ quantile, which explains when guided testing wins and when it fails (Section~\ref{sec:theory}), and a recall-adjusted target $N/r_0$ that sharply reduces too-low forecasts whenever the vouched recall $r_0$ holds (Section~\ref{sec:rule}).
+\item Evidence that a blind proxy cannot be detected from the evaluator's own run: every label-free signal we tried is nearly uninformative (Section~\ref{sec:blind}).
+\end{enumerate}
+
+\section{Related work}
+\textbf{Forecasting rare behaviour.} Jones et al.~\cite{jones2025} fit a Gumbel-type line to the top elicitation scores and extrapolate to deployment scale. Schwarzer and Niekum~\cite{schwarzer2026} derive the rank, curvature and occupancy terms of that extrapolator's error; the rank term depends only on the number of fit points $k$ and the extrapolation ratio $N/m$, and at $k=10$, $N/m=10$ it is $0.793$ relative to the realised maximum (v4 of their paper). Angell et al.~\cite{angell2026} estimate per-prompt probabilities of harmful outputs near $10^{-4}$ by importance sampling over model outputs with ``unsafe'' proposal models, and Eshra et al.~\cite{eshra2026} define a latent prompt distribution and run sequential rare-event simulation over it. These methods control the sampling of outputs or of a prompt distribution they define; we take a fixed, finite pool of tasks as given and ask which of them should receive the expensive gold label.
+
+\textbf{Selective and adaptive evaluation.} Active testing~\cite{kossen2021} chooses test points with a surrogate model and corrects with importance weights to estimate average loss without bias; Farquhar et al.~\cite{farquhar2021} analyse when such corrections matter. Zhou et al.~\cite{zhou2026} audit AI systems adaptively by testing by betting, with anytime-valid guarantees, and Ao et al.~\cite{ao2026} combine cheap LLM-judge predictions with inverse-propensity-weighted residuals from a few human audits. These works target means or rankings. Extreme quantiles behave differently: the estimate depends on a few largest observations, and an unseen mode cannot be corrected for by any reweighting of what was seen.
+
+\textbf{Importance sampling for quantiles.} Defensive mixtures, which keep a fraction $\alpha$ of the proposal uniform, bound the importance weights by $1/\alpha$~\cite{hesterberg1995,owen2013}, and weighted empirical quantiles are consistent under full support~\cite{glynn1996}. Our missing-mass result (Proposition~\ref{prop:missing}) is the finite-budget counterpart: full support guarantees unbiasedness, but with a budget of a few hundred the uniform share almost never visits the part of the tail the proxy missed.
+
+\section{Problem formulation}
+\label{sec:setup}
+\textbf{Tasks and target.} A pool $U$ of $n$ tasks has gold risk scores $y_1,\dots,y_n$ drawn i.i.d.\ from a deployment distribution $F$; higher is worse. The target is $Q(N)=F^{-1}(1-1/N)$, the score exceeded once in $N$ deployment queries. A gold evaluation of task $i$ reveals $y_i$ and is expensive; the budget is $m$ gold evaluations. A proxy score $z_i$ is available for every task at no cost.
+
+\textbf{Designs.} The evaluator draws $m$ tasks i.i.d.\ with replacement from
+\begin{equation}
+q_i=\frac{\alpha}{n}+(1-\alpha)\,g_i,\qquad w_i=\frac{1}{n\,q_i},
+\end{equation}
+where $g$ concentrates on high-proxy tasks and $\alpha\in[0,1]$ is the random share. \emph{Uniform} is $\alpha=1$. \emph{Top-$K$} sets $g$ uniform over the $K$ highest-proxy tasks $A$; \emph{rank-exponential} decays $g$ geometrically with proxy rank; \emph{softmax} sets $g_i\propto e^{z_i/T}$. The weighted survival estimate is $\Sh(s)=\frac1m\sum_{t=1}^m w_{I_t}\mathbf 1\{y_{I_t}>s\}$.
+
+\textbf{Forecasters.} Let $x_{(1)}\ge\dots\ge x_{(k)}$ be the $k$ largest drawn scores (repeats count).
+\textbf{E1} (Jones et al.) regresses the Weibull log-positions $\log(j/(m+1))$ on $x_{(j)}$ by ordinary least squares and inverts the line at $\log(1/N)$.
+\textbf{E2raw} replaces the rank $j$ by the cumulative weight $C_j=\sum_{l\le j}w_{(l)}$ of the $j$ highest draws.
+\textbf{E2} uses E2raw unless a unit-free guard flags the fit as unstable (fewer than 3 distinct scores, a fitted slope flatter than $0.2\times$ the endpoint secant, or a target more than 5 fit-window widths beyond the deepest point), in which case it reports
+\textbf{E3}, the weighted empirical quantile $\inf\{s:\Sh(s)\le 1/N\}$.
+We use $k=10$, $m=500$, $n=10^5$, $K=500$ and $N\in\{10^4,\,5\times10^4\}$.
+
+\textbf{Metrics.} The primary safety metric is the \emph{too-low rate} $\Pb(\Qh<Q(N))$; we also report RMSE and mean shortfall $\E(Q-\Qh)_+$. Every design and forecaster in a trial sees the same pool and the same uniform random numbers, so all comparisons are paired.
+
+\textbf{Hypotheses} (from our proposal). \textbf{H0}: guided sampling finds the rare mode more often. \textbf{H1}: with an informative proxy, guided sampling with weights lowers RMSE without increasing the too-low rate. \textbf{H2}: with a proxy blind to the rare mode, the advantage disappears or reverses. In addition we map the \textbf{switch point} in proxy quality where H1 starts to hold.
+
+\section{Theory: what the weights can and cannot fix}
+\label{sec:theory}
+All statements condition on the pool and the proxy, so the only randomness is in the draws.
+
+\begin{proposition}[Nesting and weight bound]\label{prop:basic}
+(a) If all $w_i=1$, then $C_j=j$ and E2raw equals E1 exactly, including repeated draws.
+(b) If $\alpha>0$, then $w_i\le 1/\alpha$ and $\E\,\Sh(s)=S_U(s):=\#\{i:y_i>s\}/n$ for every $s$, with $\mathrm{Var}\,\Sh(s)\le S_U(s)/(\alpha m)$.
+\end{proposition}
+\begin{proof}
+(a) is immediate. (b) $q_i\ge\alpha/n$ gives the bound. Each term of $\Sh$ has mean $\sum_{i:y_i>s}q_i\,w_i=S_U(s)$ and second moment $\sum_{i:y_i>s}q_i w_i^2=\sum_{i:y_i>s}1/(n^2q_i)\le S_U(s)/\alpha$.
+\end{proof}
+The variance bound is the defensive-mixture guarantee~\cite{hesterberg1995}: never worse than $1/\alpha$ times the variance of a uniform sample. At $S_U=1/N=10^{-4}$, $\alpha=0.2$ and $m=500$ it still allows a standard deviation ten times the target, so the uniform share alone cannot locate $Q(N)$; the proxy-chosen share must carry the tail.
+
+\begin{proposition}[Discovery]\label{prop:discovery}
+Let $R$ be the rare-mode tasks in the pool. The probability that at least one of the $m$ draws is a rare task is $1-(1-q(R))^m$, where for top-$K$, $q(R)=\alpha|R|/n+(1-\alpha)|R\cap A|/K$.
+\end{proposition}
+In our headline setting ($|R|\approx20$, $|R\cap A|\approx 19.8$) this gives $q(R)\approx0.03$ per draw, against $\eps=2\times10^{-4}$ for uniform, and discovery $\approx1$ against $1-(1-\eps)^{500}\approx0.095$.
+
+Discovery is necessary but not sufficient. The next result explains why forecasts can stay too low even when the rare mode is always found.
+
+\begin{proposition}[Missing mass]\label{prop:missing}
+Use top-$K$ with $\alpha>0$, and for a threshold $s$ let $r(s)=\#\{i\in A:y_i>s\}/\#\{i:y_i>s\}$ be the proxy's recall of the tail above $s$. Let $\mathcal E_s$ be the event that no draw lands on a task outside $A$ with $y_i>s$. Then
+\[
+\Pb(\mathcal E_s^c)=1-\bigl(1-\alpha(1-r(s))S_U(s)\bigr)^m\le \alpha m\,(1-r(s))\,S_U(s),
+\qquad
+\E\bigl[\Sh(s)\mid\mathcal E_s\bigr]=\frac{r(s)\,S_U(s)}{1-\alpha(1-r(s))S_U(s)}\approx r(s)\,S_U(s).
+\]
+\end{proposition}
+\begin{proof}
+A task outside $A$ has $q_i=\alpha/n$, so a single draw hits the missed tail with probability $\alpha(1-r)S_U(s)$; the draws are independent. Given $\mathcal E_s$, each draw is distributed as $q$ restricted to the complement of the missed tail and renormalised, and only tasks in $A$ above $s$ contribute to $\Sh(s)$, with total mean $\sum_{i\in A,y_i>s}q_iw_i=r(s)S_U(s)$ before renormalisation.
+\end{proof}
+
+\begin{corollary}[Guided testing forecasts the one-in-$rN$ quantile]\label{cor:rN}
+If $r(s)\approx r$ near $Q(N)$, then on $\mathcal E_{Q(N)}$, which has probability at least $1-\alpha m(1-r)/N$, E3 estimates the level where $r\,S_U(s)=1/N$, i.e.\ the pool's one-in-$rN$ quantile $Q_U(rN)\le Q_U(N)$. E2 inherits the same bias because its fit points $\log(C_j/(m+1))$ are values of $\Sh$.
+\end{corollary}
+With $\alpha m=100$ and $N=10^4$, the escape probability is at most $0.01(1-r)$. A proxy with recall $0.5$ therefore forecasts the one-in-5{,}000 quantile instead of the one-in-10{,}000 quantile, with probability at least $0.995$. In the rare escape event, the hit carries weight $1/\alpha=5$, i.e.\ survival mass $5/m=0.01\gg1/N$, and the forecast jumps far above the truth. This is the bimodal error we observe: almost always too low, occasionally far too high.
+
+\textbf{Recall-adjusted target.} If the evaluator can vouch that $r\ge r_0$, then forecasting at $N'=N/r_0$ targets $Q_U(rN/r_0)\ge Q_U(N)$, so the forecast should no longer be biased low. The price is a conservative forecast when $r>r_0$, and the requirement that $1/N'$ still lies within the region the top-$K$ share resolves ($K/n\ge 1/N'$). We test this rule in Section~\ref{sec:rule}. Corollary~\ref{cor:rN} also gives the blind-proxy limit: with $r\approx0$ over the rare mode, E3 estimates the one-in-$N$ quantile of the pool with the rare mode removed, which is a bulk quantile.
+
+\begin{remark}[Consistency]
+For a fixed pool and $\alpha>0$, $\Sh(s)\to S_U(s)$ almost surely and uniformly in $s$ as $m\to\infty$ (finitely many thresholds), so E3 converges to $Q_U(N)$ when $1/N$ is not exactly at an atom. We do not claim consistency for E2raw at fixed $k$: even E1, its unit-weight special case, keeps a rank-term bias that depends on $k$ and $N/m$ but not on the budget~\cite{schwarzer2026}, so it does not vanish as $m$ grows with $N/m$ fixed. The guard exists because E2raw has no such guarantee.
+\end{remark}
+
+\section{Experimental setup}
+\textbf{Simulator.} Ordinary tasks follow an $\mathrm{Exp}(1)$ bulk; a rare mode of prevalence $\eps\in\{5\times10^{-5},2\times10^{-4},10^{-3}\}$ follows $\mathcal N(\mu,1)$ with $\mu=16$ (\emph{separated}) or $\mu=12$ (\emph{overlapping}). The true $Q(N)$ is computed exactly from the mixture; at the headline setting ($\eps=2\times10^{-4}$, separated) $Q(10^4)=16.00$ and $Q(5\times10^4)=17.28$, both inside the rare mode. The proxy is $z_i=\tilde y_i+\sigma_z\xi_i$ with Gaussian noise $\sigma_z\in\{1,3,5,7\}$; a \emph{detection rate} $d\in\{1,0.5,0\}$ controls whether the proxy sees a rare task's true score or a fresh bulk draw ($d=0$ is a \emph{blind} proxy). We calibrated $\sigma_z$ so that the proxy's recall of rare tasks in its top 500 spans $1.0$, $0.99$, $0.61$ and $0.31$.
+
+\textbf{Grid and runs.} The main grid has $2\times3\times4\times3=72$ settings, each with 2{,}000 paired trials, seven designs (uniform; top-$K$ and rank-exponential at $\alpha\in\{0,0.2,0.5\}$) and E1, E2 and E3, at both $N$. We ran it on the Unity cluster. We then reran the whole grid on a fresh seed, and ran the 24 separated-and-overlapping settings at $\eps=2\times10^{-4}$ with a Normal and with a lognormal bulk, placing the rare mode where the bulk's tail probability matches the Exp setup and recalibrating $\sigma_z$ to the same recalls; these ran on the COOK cluster. An ablation grid (36 settings, 1{,}000 trials) varies $m$, $k$ and a batch-adaptive design. The softmax sweep, the rare-mode-spread runs and the recall-adjusted forecasts reuse the main run's pools and seeds and ran on a laptop.
+
+\textbf{Pre-registered test.} Before the main run we declared one confirmatory family for H1: top-$K$ at $\alpha\in\{0.2,0.5\}$ with E2 against uniform with E1, at both $N$, in the separated, $\eps=2\times10^{-4}$, $\sigma_z=3$, $d=1$ setting. Each comparison must show lower RMSE, a too-low rate no more than 2 points higher (a non-inferiority margin, since ``no increase'' cannot be tested exactly), and lower mean shortfall; each part is a one-sided paired bootstrap test, combined by intersection-union, with Holm correction over the four comparisons at 5\%. We kept the family unchanged for the fresh-seed run. Everything else in this report is exploratory.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Discovery is easy with a good proxy (H0)}
+In the headline setting (separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$), top-$K$ with $\alpha=0.2$ draws a rare task with probability 0.031 per draw against $2\times10^{-4}$ for uniform, and finds the rare mode in 100\% of trials against 9\%, as Proposition~\ref{prop:discovery} predicts. With a blind proxy it finds the mode in 7\% of trials, slightly less often than uniform, because only the random 20\% of the budget can reach it.
+
+\begin{table}[t]
+\centering\small
+\caption{Headline setting (separated tails, $\eps=2\times10^{-4}$, $\sigma_z=3$, $m=500$, 2{,}000 paired trials). Each entry is \emph{too-low rate / RMSE} of $\Qh(N)$; $Q(10^4)=16.00$ and $Q(5\times10^4)=17.28$. The full-pool benchmark reads the empirical quantile off all $10^5$ gold scores, so its too-low rate (57--69\%) is what an unbiased empirical quantile of a finite pool achieves.}
+\label{tab:main}
+\setlength{\tabcolsep}{4pt}
+\input{../figures/report/main_table.tex}
+\end{table}
+
+\subsection{An informative proxy helps on both metrics (H1)}
+Table~\ref{tab:main} shows the central comparison. With a proxy that sees every rare task, random testing with E1 is too low in 81--86\% of trials, because in about nine trials out of ten the rare mode is absent from its sample and the fitted line describes only ordinary tasks. Top-$K$ with weights and E2 is too low in 55\% and 28\% of trials, at or below the full-pool benchmark, and its RMSE is 5 to 10 times smaller (1.53 vs.\ 7.62 and 0.93 vs.\ 9.36). The pre-registered family passes: all four comparisons are significant after Holm correction ($p_{\rm Holm}=0.002$), with RMSE lower by 5.6--8.4, too-low rate lower by 23--73 percentage points and mean shortfall lower by 3.6--4.3. On the fresh seed all four pass again with the same adjusted $p$ (RMSE lower by 5.4--8.3, too-low rate lower by 20--73 points). Across all 72 settings and methods, RMSE on the fresh seed is within 5\% of the original for 90\% of entries (median ratio 1.00), and too-low rates move by at most 0.05.
+
+Weights are essential. With an informative proxy, spending the whole budget on proxy-chosen tasks and fitting E1 as if they were a random sample is never too low but overshoots badly (RMSE 6--18): E1 gives the ten largest draws the positions of the top 2\% of a random sample, although every draw comes from the top 0.5\% of the pool.
+
+\subsection{A blind proxy makes the dangerous error almost certain (H2)}
+When the proxy cannot see the rare mode, top-$K$ with E2 is too low in 98.6--99.7\% of trials across the four blind proxy settings, against 79--86\% for random testing (Table~\ref{tab:main}, right). The mechanism is Corollary~\ref{cor:rN} with $r\approx0$: the weighted sample describes a world without the rare mode, and E3's average forecast equals that world's one-in-$N$ quantile (10.77 against a bulk-only quantile of 10.82 at $N=5\times10^4$). RMSE gives a mixed picture: guided testing's RMSE is 0.86--1.20 times random testing's at $N=10^4$ and 0.60--0.85 times at $5\times10^4$, because random testing, in the 9\% of trials where it does find the mode, overshoots by 16--24 and those trials dominate its squared error. A method can therefore beat the baseline on RMSE while being too low almost every time; this is why we lead with the too-low rate. Raising $\alpha$ to 0.5 does not rescue the blind case (95--99\% too low) and costs accuracy when the proxy is good (RMSE 2.05 vs.\ 1.53 in the headline setting).
+
+\subsection{Tail recall decides the outcome}
+\label{sec:recall}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/report/robustness.pdf}
+\caption{Top-$K$ ($\alpha=0.2$) + E2 against random testing + E1 over 12 proxy settings at $\eps=2\times10^{-4}$, separated tails, for three shapes of the ordinary-score distribution. (a,b) Change in the too-low rate (below 0 is better). (c,d) RMSE ratio (below 1 is better). The $x$-axis is the share of rare tasks the proxy ranks in its top 500.}
+\label{fig:recall}
+\end{figure}
+Figure~\ref{fig:recall} plots the gain against the proxy's recall of rare tasks in its top 500, which summarises noise level and detection rate in one number. The points fall on a common curve for all three ordinary-score distributions. Following Corollary~\ref{cor:rN}, recall governs the too-low rate more strictly than RMSE. We define the \emph{switch point} as the lowest tested recall from which every better proxy passes the full H1 test (per setting, unadjusted). In the headline setting it lies between recall 0.50 and 0.63 at $N=10^4$, and between 0.005 and 0.16 at $N=5\times10^4$; with Normal and lognormal bulks the switch is at 0.61--0.63 and 0.18--0.28. Of the 43 settings in the main grid with recall above 0.3 that fail the H1 test, all 43 fail on the too-low margin and only one also fails on RMSE.
+
+The switch point is not a universal constant. It is higher for overlapping tails (0.80 at $N=10^4$ with the Exp bulk, 0.96--1.0 with Normal and lognormal bulks, and never reached with a Normal bulk once the rare mode's spread is matched to the bulk's local scale), and higher for separated tails under that matched Normal bulk too (0.93). Where random testing is already rarely too low, either because the target lies among ordinary scores ($\eps=5\times10^{-5}$, $N=10^4$) or because the mode is common enough to be sampled ($\eps=10^{-3}$, overlapping tails), weighting reduces RMSE but raises the too-low rate (e.g.\ 42\% to 62\% at $\eps=5\times10^{-5}$ while RMSE falls from 4.68 to 1.91), so no switch exists.
+
+The bias is quantitatively what Corollary~\ref{cor:rN} predicts in direction. In every setting E3's average forecast sits at or below the one-in-$rN$ quantile, not the one-in-$N$: with recall 0.5 at $N=5\times10^4$ it averages 16.58 against $Q(rN)=16.84$ and $Q(N)=17.28$; with recall 0.32 at $N=10^4$, 9.21 against $Q(rN)=9.09$. Where $Q(rN)$ changes steeply with $r$, the average falls further below it, since per-pool recall varies around its mean.
+
+\subsection{A usable rule: forecast at $N/r_0$}
+\label{sec:rule}
+\begin{figure}[t]
+\centering
+\includegraphics[width=\linewidth]{../figures/report/recall_adjusted.pdf}
+\caption{Recall-adjusted target. Top-$K$ ($\alpha=0.2$) + E2 forecasts at $N/r_0$ and is scored against the true $Q(N)$, over the 12 proxy settings of Figure~\ref{fig:recall} (Exp bulk, same pools and seeds as the main run). Dotted verticals mark $r_0$; the rule is meant to work to the right of its own line.}
+\label{fig:rule}
+\end{figure}
+The switch point tells an evaluator when guided testing helps, but recall cannot be read from the evaluator's own data (Section~\ref{sec:blind}). Corollary~\ref{cor:rN} instead suggests a correction that needs only a \emph{lower bound} $r_0$ on recall: forecast the one-in-$N/r_0$ quantile. Figure~\ref{fig:rule} tests this on the main grid's pools. At $N=10^4$, whenever the true recall is at least $r_0$ the too-low rate drops: at recall 0.63, from 80\% with no adjustment to 44\% at $r_0=0.5$ and 5\% at $r_0=0.25$; at recall 0.5, from 92\% to 66--69\% at $r_0=0.5$ and 12--13\% at $r_0=0.25$; at recall 0.32, from 97\% to 33\% at $r_0=0.25$. The adjustment also lowers RMSE in these settings (e.g.\ 3.93 to 1.72 at recall 0.63, $r_0=0.5$), and with a perfect proxy a cautious $r_0=0.25$ costs little (RMSE 1.57 vs.\ 1.53). When $r_0$ overstates recall the rule does not help (recall 0.16 at $r_0=0.25$: 69\% too low), and with a blind proxy nothing helps (98--99\% too low at every $r_0$), as predicted: there is no tail mass in the sample to rescale. At $N=5\times10^4$ unadjusted E2 already overshoots (too low in 24--38\% of trials at recall $\ge0.32$), so the adjustment only adds conservatism and RMSE (with $r_0=0.25$, up to 3.3 for a perfect proxy and 6--7 at recall 0.5--0.63). The rule works with a margin: at $r_0$ equal to the true recall it removes most but not all of the excess, because recall varies from pool to pool.
+
+\subsection{The evaluator cannot tell that the proxy is blind}
+\label{sec:blind}
+An evaluator who could detect blindness could abstain or fall back to uniform sampling. We checked every quantity available without extra gold labels. With a fixed top-$K$ design the weights do not depend on proxy quality at all: effective sample size 100.1--100.9, maximum weight 5 and 375 distinct tasks in every setting, blind or not. The E2 guard fires in 0.4--10\% of blind runs against 0--2.5\% otherwise, one bit per run. Per-trial statistics (the gap between E1 and E2, the gap between E2 and E3, the fit's secant and extrapolation ratios, whether the guard fired) separate the blind from the informative headline proxy with AUROC 0.51--0.65, where 0.5 is chance. Only the forecast itself separates them (AUROC 0.98), and judging it requires the answer. This is what Proposition~\ref{prop:missing} implies: a blind proxy's sample looks like a world without the rare mode, and only the uniform share can contradict it, with probability at most $1-(1-\eps)^{\alpha m}$, i.e.\ 2\% at $\eps=2\times10^{-4}$ and 9.5\% at $10^{-3}$. Without the guard, those rare contradicting draws produce absurd lines (the largest unguarded forecast in 300 blind trials was 4{,}365 against a truth of 16); the guard removes such blow-ups but cannot supply the missing tail.
+
+\subsection{Robustness and baselines}
+\textbf{Ordinary-score shape and rare-mode spread.} With Normal and lognormal bulks (Figure~\ref{fig:recall}) the conclusions are unchanged: with the best-but-one proxy, too-low rates fall from 76\% to 54\% (Normal) and 91\% to 57\% (lognormal) at $N=10^4$, and blind proxies are too low in 98--99\% of trials. These runs kept the rare mode's standard deviation at 1, which is five times the Normal bulk's local scale $1/h(\mu)$ at the mode and $1/33$ of the lognormal's. Rerunning both with the spread matched to $1/h(\mu)$ (0.19 and 33) leaves the picture intact: the RMSE ratio at the best-but-one proxy is 0.22 for both bulks, blind proxies are still too low in 98--99\% of trials, and the switch point moves for the Normal bulk only (Section~\ref{sec:recall}). With a lognormal bulk, top-$K$ forecasts are bimodal: when the sample contains too few of the roughly 20 rare tasks, the forecast lands in the bulk, about 117 below the mode (94\% of trials that see 3 rare tasks, none that see 10 or more). This cliff is not an artefact of the narrow mode: with the matched spread, 10.9\% of forecasts are too low by more than 50, against 11.4\%.
+
+\textbf{Proxy-only sampling with a tuned softmax.} A proxy-only baseline without weights is only as good as its sharpness, so we tuned it. We swept softmax designs ($g_i\propto e^{z_i/T}$, $T\in\{0.25,\dots,16\}$) on the headline proxies with the main run's pools. Without weights and with the truth used to pick the best temperature ($T=0.25$), the naive baseline reaches RMSE 2.36 and 2.39 in the informative setting, still worse than top-$K$ + E2 (paired difference $+0.83$ [0.65, 1.02] and $+1.47$ [1.25, 1.68]). It is rarely too low, and in the half-seeing setting it even beats weighted top-$K$ (18\% vs.\ 92\% too low at $N=10^4$), but for the wrong reason: the top draws coincide and E1 falls back to the sample maximum in 80--84\% of trials, a number that does not depend on $N$ and is correct only because the target happens to sit near the largest rare score. At $T=4$, a temperature no less plausible without the truth, the same baseline has RMSE 21--35. With weights, softmax behaves like top-$K$: at $T=2$, E2 has RMSE 1.39 and 0.56 with a good proxy (paired difference to top-$K$ $-0.14$ [$-0.29$, 0.00] and $-0.36$ [$-0.42$, $-0.30$]) and is too low in 94--95\% of trials with a blind one. Our conclusions therefore concern proxy-guided weighting in general, not the top-$K$ shape.
+
+\textbf{Budget fairness and adaptivity.} Top-$K$ at $\alpha=0.2$ redraws tasks and grades about 375 distinct tasks against 499 for uniform; giving uniform exactly as many distinct tasks per trial leaves its RMSE unchanged (7.40 vs.\ 7.39 on 500 trials). A batch-adaptive design that refits the proposal between batches did worse than fixed top-$K$ in the ablation (RMSE 4.91 vs.\ 0.87 at $N=5\times10^4$), and we dropped it from scope; the gains we report come from the proxy, not from adaptivity.
+
+\section{Discussion}
+\textbf{What this means for evaluators.} Proxy-guided gold evaluation with importance weights is a large improvement for extreme-tail forecasting, but only to the extent that the proxy can see the tail, and the evaluator's own sample cannot confirm that it does. Three practical consequences follow from our results. First, report the too-low rate, or a one-sided error, alongside RMSE: the two metrics disagree exactly in the dangerous case. Second, a guided forecast should be read as the one-in-$rN$ quantile, where $r$ is the proxy's recall of the tail. If recall can be bounded from outside the run, for example by checking how a held-out set of known failures ranks under the proxy, the target can be shifted to $N/r_0$, which in our runs removes most of the excess under-prediction at small cost when the bound holds. Third, a larger random share is not a substitute: it trades accuracy for a detection chance of only $1-(1-\eps)^{\alpha m}$.
+
+\textbf{Limitations.} Everything is synthetic. Our pool is i.i.d., the rare mode is a single Gaussian bump, and the proxy model (noise plus a detection rate) is simple; real proxies may miss failures in structured ways, with recall that changes along the tail, which Corollary~\ref{cor:rN} handles only when $r(s)$ is roughly constant near $Q(N)$. The recall-adjusted rule assumes an honest lower bound on recall, which in practice needs a held-out set of known failures that resembles the unknown ones. We fixed $k=10$ and $m=500$ in the main grid, scored only two targets $N$, and did not prove consistency for E2raw. We also did not test on language-model outputs.
+
+\textbf{Future work.} The natural next step is to run the same comparison on a real evaluation, with an LLM judge as the proxy and a stronger grader as gold, and to estimate recall by seeding known failures into the pool. A second direction is to make the rule adaptive: spend part of the budget estimating recall on seeded failures and choose $r_0$ from a confidence bound.
+
+\section*{Contributions}
+\textbf{Deva Anand} built the simulator, designs and forecasters (including E2 and its guard), the paired trial runner and the Unity cluster pipeline; ran the main and ablation grids; and wrote the check-in. \textbf{Kaushik Parthasarathy} added the check-in analyses (confidence intervals, the blind-proxy blow-up reproduction, the softmax and matched-label baselines, self-normalised E3), ran the fresh-seed confirmation and the Normal and lognormal robustness runs on the COOK cluster, and wrote the switch-point, blind-proxy and report-figure analyses. Both of us designed the study, fixed the pre-registered test together, and wrote this report.
+
+{\small
+\begin{thebibliography}{99}\setlength{\itemsep}{0pt}
+\bibitem{jones2025} E.~Jones, M.~Tong, J.~Mu, M.~Mahfoud, J.~Leike, R.~Grosse, J.~Kaplan, W.~Fithian, E.~Perez, M.~Sharma. Forecasting rare language model behaviors. arXiv:2502.16797, 2025.
+\bibitem{schwarzer2026} W.~Schwarzer, S.~Niekum. Training agents to fail predictably: fine-tuning for forecastable tail risk. NeurIPS 2026 (to appear), arXiv:2605.15134v4.
+\bibitem{kossen2021} J.~Kossen, S.~Farquhar, Y.~Gal, T.~Rainforth. Active testing: sample-efficient model evaluation. ICML 2021.
+\bibitem{farquhar2021} S.~Farquhar, Y.~Gal, T.~Rainforth. On statistical bias in active learning: how and when to fix it. ICLR 2021.
+\bibitem{zhou2026} S.~Zhou, P.~Vossler, V.~Sivaraman, Y.~Mai, J.~Feng. Adaptive auditing of AI systems with anytime-valid guarantees. arXiv:2605.07002, 2026.
+\bibitem{ao2026} R.~Ao et al. Best arm identification with LLM judges and limited human audits. arXiv:2601.21471v1, 2026.
+\bibitem{angell2026} R.~Angell, R.~Singhal, Z.~Horvitz, Z.~Yu, R.~Ranganath, K.~McKeown, H.~He. Estimating tail risks in language model output distributions. ICML 2026.
+\bibitem{eshra2026} E.~Eshra, A.~Al-Lawati, D.~Lee, S.~Wang. Quantifying behavioral tails in black-box language models. arXiv:2609.33638, 2026.
+\bibitem{hesterberg1995} T.~Hesterberg. Weighted average importance sampling and defensive mixture distributions. \emph{Technometrics} 37(2):185--194, 1995.
+\bibitem{glynn1996} P.~W.~Glynn. Importance sampling for Monte Carlo estimation of quantiles. Proc.\ 2nd St.\ Petersburg Workshop on Simulation, 1996.
+\bibitem{owen2013} A.~B.~Owen. \emph{Monte Carlo Theory, Methods and Examples}, ch.~9, 2013.
+\end{thebibliography}
+}
+\end{document}
