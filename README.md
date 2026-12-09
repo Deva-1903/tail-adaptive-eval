@@ -1,9 +1,10 @@
-# When Does Adaptive Evaluation Improve Extreme-Tail Safety Forecasting?
+# When Does Proxy-Guided Evaluation Improve Extreme-Tail Safety Forecasting?
 
 CS 690S (AI Alignment, Fall 2026) final project · Deva Anand and Kaushik Parthasarathy
 
-New here? Read [`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) first. It explains the
-whole project with no background assumed. This README is the short version plus how to run the code.
+The final report is [`report/report.pdf`](report/report.pdf). New here? Read
+[`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) first. It explains the whole project with
+no background assumed. This README is the short version plus how to run the code.
 
 ## The project in one minute
 
@@ -20,13 +21,16 @@ forecast of the worst-case risk and when it backfires.
 
 What we found (main grid, confirmed on a fresh seed; H1 frozen as declared before the run):
 
-- **A proxy that can see the rare kind helps a lot.** Forecast error drops by a factor of about 5 to 10, and
-  forecasts are too low less often.
+- **A proxy that can see the rare kind helps a lot.** Forecasts are too low less often (55% and 28% of trials
+  against 86% and 81% for random testing), and forecast error drops by a factor of about 5 to 10.
 - **A proxy that is blind to the rare kind makes things worse where it matters.** Top-K forecasts with weights are
   too low in 98.6–99.7% of trials (92.5–99.7% over all weighted designs), against 79–86% for random testing.
   Nothing the evaluator can see in its own run warns about this.
-- **Finding the rare kind is not enough.** A proxy that sees half of the rare examples still finds at least
-  one in 99.7% of trials, yet the forecast for one of our two targets is too low 92% of the time.
+- **Finding the rare kind is not enough; what counts is the proxy's recall of the tail.** A proxy that sees half
+  of the rare examples still finds at least one in 99.7% of trials, yet the forecast for one of our two targets
+  is too low 92% of the time. A proxy with tail recall `r` forecasts the 1-in-`rN` level instead of 1-in-`N`.
+- **A usable rule follows.** If the evaluator can vouch that recall is at least `r0`, forecasting at `N / r0`
+  cuts the too-low rate (for example 80% to 44% at recall 0.63 with `r0 = 0.5`).
 
 ## The problem, with numbers
 
@@ -69,26 +73,30 @@ We compare three forecasters:
 | **E2** | The same line, but each point's rarity comes from the weights. Identical to E1 when every weight is 1. Falls back to E3 when the fit is unstable | Our extension |
 | **E3** | No line: read the 1-in-N level straight off the weighted sample | Simple alternative |
 
-## Results so far
+## Results
 
 Main setting: rare kind far above ordinary scores ("separated"), `eps = 2e-4`, proxy noise `sigma_z = 3`,
-`m = 500`, 2,000 paired trials. Each entry is the typical forecast error (RMSE). The percentage in parentheses
-is how often the forecast was **too low**, which is the dangerous direction.
+`m = 500`, 2,000 paired trials. Each entry is how often the forecast was **too low** (the dangerous direction),
+then the typical forecast error (RMSE).
 
-| Design + forecaster | Proxy sees all rare tasks, N = 10,000 | N = 50,000 | Sees half, N = 10,000 | N = 50,000 | Blind, N = 10,000 | N = 50,000 |
+| Design + estimator | sees all, N=10,000 | sees all, N=50,000 | sees half, N=10,000 | sees half, N=50,000 | blind, N=10,000 | blind, N=50,000 |
 |---|---|---|---|---|---|---|
-| Random testing + E1 (baseline) | 7.62 (86%) | 9.36 (81%) | 7.62 (86%) | 9.43 (79%) | 7.55 (86%) | 9.27 (80%) |
-| Proxy only, no weights (`alpha = 0`) + E1 | 6.04 (0%) | 7.03 (0%) | 13.56 (0%) | 17.81 (0%) | 4.71 (50%) | 6.49 (41%) |
-| Top-K, `alpha = 0.2` + **E2** | **1.53** (55%) | 0.93 (28%) | 4.40 (92%) | 1.71 (29%) | 7.42 (99%) | 6.26 (100%) |
-| Top-K, `alpha = 0.2` + **E3** | 1.77 (60%) | **0.65** (57%) | 4.81 (94%) | 1.37 (78%) | 7.47 (99%) | 6.72 (99%) |
+| Random + E1 (baseline) | 86% / 7.62 | 81% / 9.36 | 86% / 7.62 | 79% / 9.43 | 86% / 7.55 | 80% / 9.27 |
+| Proxy only, no weights + E1 | 0% / 6.04 | 0% / 7.03 | 0% / 13.56 | 0% / 17.81 | 50% / 4.71 | 41% / 6.49 |
+| Top-K, alpha 0.2 + E2 | 55% / 1.53 | 28% / 0.93 | 92% / 4.40 | 29% / 1.71 | 99% / 7.42 | 100% / 6.26 |
+| Top-K, alpha 0.2 + E3 | 60% / 1.77 | 57% / 0.65 | 94% / 4.81 | 78% / 1.37 | 99% / 7.47 | 99% / 6.72 |
+| Full pool (benchmark) | 57% / 0.77 | 68% / 0.42 | 61% / 0.73 | 69% / 0.42 | 58% / 0.64 | 67% / 0.42 |
+| Rare kind found (random / top-K) | 9% / 100% | 9% / 100% | 10% / 100% | 10% / 100% | 9% / 7% | 9% / 7% |
 
-How often the rare kind was found at least once (random testing / top-K): 9% / 100% when the proxy sees all
-rare tasks, 10% / 99.7% when it sees half, 9% / 7% when it is blind.
+The full-pool benchmark uses all 100,000 gold scores; its too-low rate is what an unbiased empirical quantile of a
+finite pool achieves. The rare kind is found at least once by top-K in 99.7% of trials when the proxy sees half of it (rounded to 100%
+above).
 
-![RMSE ratio and change in under-prediction against proxy recall](checkin/fig_tradeoff.png)
+![Change in under-prediction and RMSE ratio against proxy recall, three bulks](figures/report/robustness.png)
 
-*Top-K (`alpha = 0.2`) + E2 compared with random testing + E1, for all 12 proxy settings. The x-axis is the
-fraction of rare tasks that the proxy places in its top 500 ("recall@500").*
+*Top-K (`alpha = 0.2`) + E2 compared with random testing + E1, for all 12 proxy settings and three shapes of
+the ordinary scores. The x-axis is the fraction of rare tasks that the proxy places in its top 500
+("recall@500").*
 
 Where each hypothesis stands:
 
@@ -97,8 +105,8 @@ Where each hypothesis stands:
 | H0 | Proxy-guided sampling finds the rare kind more often | A sanity check. Discovery matches the formula `1 − (1 − q(R))^m` |
 | H1 | Informative proxy: lower RMSE without more under-prediction | **Supported in the main cell.** RMSE is lower by 5.6–8.4, the too-low rate by 23–73 points, mean shortfall by 3.6–4.3. All four comparisons declared before the run pass after Holm correction (p = 0.002), and pass again on a fresh seed |
 | H2 | Blind proxy: the advantage disappears or reverses | **Supported for under-prediction** (top-K, `alpha = 0.2`: 98.6–99.7% too low, against 79–86%). **Mixed for RMSE**: 0.86–1.20× random testing at N = 10,000 but 0.60–0.85× at 50,000 |
-| H3 | There is a crossover in proxy quality | RMSE gains start at recall of about 0.3–0.5 for N = 10,000 and at almost any recall for 50,000. The too-low rate at N = 10,000 improves only once recall reaches about 0.6 |
-| H4 | A larger random share `alpha` buys robustness | **Not supported.** Going from 0.2 to 0.5 costs accuracy where the proxy is good and does not improve the worst case. The batch-adaptive design is dropped from scope |
+| Switch point | Where in proxy quality H1 starts to hold | Headline setting: between recall 0.50 and 0.63 at N = 10,000, between 0.005 and 0.16 at 50,000. Depends on the setting (higher for overlapping tails); failures above recall 0.3 are on the too-low rate, not RMSE |
+| (exploratory) | A larger random share `alpha` buys robustness | **Not supported.** Going from 0.2 to 0.5 costs accuracy where the proxy is good and does not improve the worst case. The batch-adaptive design is dropped from scope |
 
 Other things worth knowing before reading the numbers:
 
@@ -122,8 +130,9 @@ Other things worth knowing before reading the numbers:
   designs (E2 RMSE 4.91 against 0.87 at N = 50,000). With `K = 100` and a large budget the same few tasks
   are drawn again and again, so the top `k` draws are often one task and no line can be fitted (up to 91%
   of trials at `m = 1000`, `k = 5`). In those cells the guard fires every time and "E2" is simply E3.
-- **Budget fairness is an open question.** Top-K at `alpha = 0.2` redraws tasks, so it grades about 375
-  distinct tasks against 499 for random testing.
+- **Budget fairness.** Top-K at `alpha = 0.2` redraws tasks, so it grades about 375 distinct tasks against 499
+  for random testing. Giving random testing exactly as many distinct tasks leaves its RMSE unchanged (7.40 vs
+  7.39 on 500 trials, `checkin_additions/`).
 
 ## Final runs (30 Nov)
 
@@ -133,7 +142,7 @@ Run on the COOK cluster with the same code as the 12 Nov runs. Configs in `exper
 **Fresh-seed confirmation (`confirm.yaml`, seed 6901, main used 6900).** The H1 family is frozen exactly as
 declared before the main run. All four comparisons pass again (Holm p = 0.002). Across every cell and main
 method, RMSE on the new seed over RMSE on the old one has median 1.00 and 90% of values within 0.95–1.05.
-Too-low rates moved by 0.005 (median), 0.045 at most.
+Too-low rates moved by 0.005 (median), 0.05 at most.
 
 **Other ordinary-score shapes (`robust_normal.yaml`, `robust_lognormal.yaml`).** The rare mode sits where the
 bulk's tail probability matches the exp setup, and `sigma_z` is recalibrated per bulk to give the same
@@ -150,9 +159,11 @@ Same pattern in all three. RMSE is in score units, so compare ratios to random t
 
 **Switch points (`scripts/switch_point.py`).** The lowest tested recall from which every better proxy also
 wins. In the headline cell the full H1 test switches at recall 0.63 (N = 10,000) and 0.16 (N = 50,000) with
-the exp bulk; 0.61–0.63 and 0.16–0.28 across the three bulks. Where random testing already does fine on the too-low rate
-(`eps = 1e-3`, or `Q(N)` among ordinary scores) there is no switch. All 43 settings with recall above 0.3 that
-fail the test fail on the too-low margin; only one also fails on RMSE. These are intervals between tested settings.
+the exp bulk; 0.61–0.63 and 0.18–0.28 across the three bulks (separated tails). Overlapping tails need more:
+0.80 at N = 10,000 with the exp bulk, 0.96–1.0 with the others. Where random testing is already rarely too low
+(`Q(N)` among ordinary scores at `eps = 5e-5`, N = 10,000; overlapping tails at `eps = 1e-3`) there is no switch.
+All 43 main-grid settings with recall above 0.3 that fail the test fail on the too-low margin; only one also
+fails on RMSE. These are intervals between tested settings.
 
 **The lognormal cliff.** With a lognormal bulk, top-K + E2 is either close (87% of trials within 5) or lands
 in the bulk, about 117 below the rare mode. The 1-in-10,000 level is the middle of the roughly 20 rare tasks,
@@ -168,10 +179,37 @@ AUROC 0.51–0.65. Only the forecast itself separates them, and judging that nee
 sample looks like a world with no rare kind; only the uniform part can contradict it, with chance at most
 `1 − (1 − eps)^(alpha·m)`: 2% at `eps = 2e-4`, 9.5% at `1e-3`.
 
+## Report runs (9 Dec)
+
+Run on a laptop with the same simulator code, reusing the main run's seeds and pools.
+
+**Recall-adjusted target (`scripts/recall_adjusted.py`).** The report shows that, unless the random share
+happens to hit a tail task the proxy missed (chance at most `alpha·m·(1 − r)/N`), top-K + weights estimates the
+1-in-`rN` level. Forecasting at `N / r0` should fix this when recall `r ≥ r0`. At N = 10,000 it does: at recall
+0.63 the too-low rate goes from 80% to 44% (`r0 = 0.5`) and 5% (`r0 = 0.25`); at recall 0.5 from 92% to 66–69%
+(`r0 = 0.5`) and 12–13% (`r0 = 0.25`). It cannot help a blind proxy (98–99% at every `r0`). At N = 50,000 E2
+already overshoots, so the adjustment only adds conservatism
+([`figures/report/recall_adjusted.png`](figures/report/recall_adjusted.png)).
+
+**Rare-mode spread (`robust_normal_matched.yaml`, `robust_lognormal_matched.yaml`).** The robustness runs kept
+the rare mode's SD at 1, which is 5× the normal bulk's local scale `1/h(mu)` at the mode and 1/33 of the
+lognormal's. With the SD matched to `1/h(mu)` (0.19 and 33, `sigma_z` recalibrated): RMSE ratio at the
+best-but-one proxy 0.22 for both, blind proxies still too low in 98–99% of trials, lognormal switch points
+unchanged; the normal bulk's switch rises to 0.93 (N = 10,000). The lognormal cliff remains (10.9% of forecasts
+too low by more than 50, against 11.4%).
+
+**Softmax baseline sweep (`scripts/softmax_sweep.py`, headline proxies, `T` from 0.25 to 16).** Without weights
+and with `T` tuned on the truth (`T = 0.25`), RMSE is 2.36 / 2.39 with a good proxy, worse than top-K + E2 (paired
+difference +0.83 [0.65, 1.02] and +1.47 [1.25, 1.68]). It is rarely too low only because E1 falls back to the
+sample maximum in 80–84% of trials, a number that ignores N; at `T = 4` its RMSE is 21–35. With weights
+(`alpha = 0.2`, `T = 2`) softmax matches top-K (RMSE 1.39 / 0.56) and is too low in 94–95% of trials with a
+blind proxy.
+
 Everything is synthetic.
 
-**Where the numbers come from.** Every committed summary and figure is the output of one Unity run on
-12 Nov 2026 with code version `18a3c8f`; the 30 Nov COOK runs above use the same simulator code. That run repeated the first one (code `0d3732e`, same seeds) after a
+**Where the numbers come from.** The main and ablation summaries are the output of one Unity run on
+12 Nov 2026 with code version `18a3c8f`. The 30 Nov COOK runs and the 9 Dec laptop runs above use the same
+simulator code. The 12 Nov run repeated the first one (code `0d3732e`, same seeds) after a
 fix to how a line fit with no spread is detected. The main grid agrees with the first run to floating-point
 rounding and the H1 test is identical. In the ablation, the only rows that changed are E1 and unguarded E2 on
 proxy-guided designs, which is where the fix applies; none of the numbers quoted above moved.
@@ -182,7 +220,8 @@ proxy-guided designs, which is where the fix applies; none of the numbers quoted
 |---|---|---|
 | [`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) | 18-page plain-language explainer, written for a first-year student | The problem, the idea and every concept, from scratch |
 | [`690s_Project.pdf`](690s_Project.pdf) | The one-page proposal | What we promised and the original hypotheses |
-| [`checkin/checkin.pdf`](checkin/checkin.pdf) | The 2-page check-in (12 Nov 2026) | Current status: results, progress on each hypothesis, surprises, open questions, timeline |
+| [`report/report.pdf`](report/report.pdf) | The final report (7 pages) | Everything: theory, results, rule for evaluators, limitations |
+| [`checkin/checkin.pdf`](checkin/checkin.pdf) | The 2-page check-in (12 Nov 2026) | Status at mid-project |
 | [`plan/project_plan.pdf`](plan/project_plan.pdf) | 32-page plan with a theory guide (sections T1–T11) | The statistics behind the method, milestones, who does what |
 | [`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md) | Ablation tables | Effect of budget `m`, fit points `k`, proxy budget `K`, adaptive design |
 
@@ -223,11 +262,12 @@ src/tailsim/          the simulator (Python package)
   config.py             YAML config -> list of cells
 experiments/
   configs/              pilot.yaml (2 cells), main.yaml (72 cells), ablate.yaml (36 cells), confirm.yaml
-                        (main on a fresh seed), robust_normal.yaml and robust_lognormal.yaml (24 cells each)
+                        (main on a fresh seed), robust_normal.yaml and robust_lognormal.yaml (24 cells each),
+                        robust_*_matched.yaml (same with the rare-mode SD matched to the bulk's local scale)
   run_cell.py           run the trials of one cell (or all of them)
   make_tasks.py         expand a config into Slurm array tasks
 scripts/              aggregate.py, plots.py, ablation_report.py, switch_point.py, blind_check.py,
-                      report_figures.py, calibrate_proxy.py, add_cis.py,
+                      report_figures.py, recall_adjusted.py, softmax_sweep.py, calibrate_proxy.py, add_cis.py,
                       recompute_headline.py, sync_unity.sh
 slurm/                job scripts for Unity and COOK (cook_run.sbatch); postprocess.sh is shared
 tests/                sanity checks (see below)
@@ -235,6 +275,7 @@ results/summary/      per-cell summaries, paired comparisons, primary-family tes
 results/raw_sample/   200 raw trials for each of the three headline cells, and all 2,000 trials of
                       lognormal cell 1 for the cliff figure (committed)
 figures/              all figures and the ablation tables; figures/report/ holds the report's table and figures
+report/               the final report: LaTeX source and PDF
 checkin/              the check-in: LaTeX source, PDF, figure script
 checkin_additions/    extra runs behind the check-in: softmax baseline, matched-label comparison,
                       blow-up reproduction, with their outputs
@@ -308,8 +349,9 @@ forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and g
 ## Status and next steps
 
 - **Done:** experiment freeze (1 Dec), H1 frozen, confirm and robustness runs, report figures
-  (`python scripts/report_figures.py --out figures/report`).
-- **Dropped:** the batch-adaptive design and the doubly robust estimator.
+  (`python scripts/report_figures.py --out figures/report`), rare-mode spread check, softmax sweep,
+  recall-adjusted target, report draft (`report/report.pdf`).
+- **Dropped:** the batch-adaptive design and the doubly robust estimator. No language-model extension.
 - **15 Dec:** final report due.
 
 ## References
