@@ -203,9 +203,6 @@ An evaluator who could detect blindness could abstain or fall back to uniform sa
 
 \textbf{Future work.} The natural next step is to run the same comparison on a real evaluation, with an LLM judge as the proxy and a stronger grader as gold, and to estimate recall by seeding known failures into the pool. A second direction is to make the rule adaptive: spend part of the budget estimating recall on seeded failures and choose $r_0$ from a confidence bound.
 
-\section*{Contributions}
-\textbf{Deva Anand} built the simulator, designs and forecasters (including E2 and its guard), the paired trial runner and the Unity cluster pipeline; ran the main and ablation grids, the softmax temperature sweep, the recall-adjusted target runs and the rare-mode spread check; and wrote the check-in and the first draft of this report. \textbf{Kaushik Parthasarathy} added the check-in analyses (confidence intervals, the blind-proxy blow-up reproduction, the softmax and matched-label baselines, self-normalised E3), ran the fresh-seed confirmation and the Normal and lognormal robustness runs on the COOK cluster, and wrote the switch-point, blind-proxy and report-figure analyses. Both of us designed the study, fixed the pre-registered test together, and wrote this report.
-
 {\small
 \begin{thebibliography}{99}\setlength{\itemsep}{0pt}
 \bibitem{jones2025} E.~Jones, M.~Tong, J.~Mu, M.~Mahfoud, J.~Leike, R.~Grosse, J.~Kaplan, W.~Fithian, E.~Perez, M.~Sharma. Forecasting rare language model behaviors. arXiv:2502.16797, 2025.
