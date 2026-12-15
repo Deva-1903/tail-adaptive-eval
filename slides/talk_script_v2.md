@@ -11,17 +11,17 @@ expensive safety checks make tail-risk forecasts better, and when does it make t
 
 **Slide 2 · The problem · 0:40**
 Before a model ships, we can afford about 500 careful gold safety evaluations. We want Q of N, the score
-exceeded once in N deployment queries, for N of 10,000 or 50,000. Jones and colleagues fit the top test scores
-and extrapolate.
+exceeded once in N deployment queries, for N of 10,000 or 50,000. The standard method from recent work fits a line
+to the highest test scores and extrapolates out to Q of N.
 The catch is a rare failure mode: 20 tasks out of 100,000. A random 500 contains even one only 9 percent of the
 time, so the forecast is too low in 81 to 86 percent of runs. Too low is the dangerous direction: it says the
 model is safer than it is.
 
 **Slide 3 · Setup · 0:40**
 So we let a cheap proxy pick which tasks get gold labels: 80 percent are its top picks, 20 percent random.
-Importance weights, capped at 5, correct for that, and we run a weighted Jones fit.
+Importance weights, capped at 5, correct for that, and we run a weighted version of the same tail fit.
 We test it in a simulator, so we know the true answer. The proxy is the true score plus noise, and sometimes
-it's blind to the rare mode. The baseline is 500 random tasks. Our main metric is how often the forecast is too
+it's blind to the rare mode. The baseline is 500 random tasks with the standard fit. Our main metric is how often the forecast is too
 low. 72 settings, 2,000 paired trials each, pre-registered, and rerun on a fresh seed.
 
 **Slide 4 · Result · 0:40**
@@ -94,7 +94,7 @@ recall is 0.75 when the true recall of the dangerous tail is 0.006, and forecast
 Seeds drawn at the target severity say recall is about 0, and the protocol falls back to random testing.
 
 **"Why is random testing only 14–25% too low on the real data?" (Deva)** The real scores have no separate rare
-mode, so the plain Jones fit tends to overshoot. Guided testing is still too low most of the time because the
+mode, so the standard fit tends to overshoot. Guided testing is still too low most of the time because the
 proxies' tail recall is 0.25 to 0.75, which is the one-in-rN effect.
 
 **"Isn't the gold label just another model?" (Deva)** Yes, a 52B preference model stands in for the expensive

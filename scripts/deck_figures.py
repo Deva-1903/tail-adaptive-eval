@@ -61,7 +61,7 @@ def too_low_bars(out: Path):
         for i, (det, _) in enumerate(PROXIES):
             b, o = s[("uniform", "E1", det, N)], s[("topk_a0.2", "E2", det, N)]
             pool = s[("fullpool", "pool_empirical", det, N)]
-            ax.bar(i - w / 2, b, w, color=BASE, zorder=3, label="random + Jones fit" if i == 0 else None)
+            ax.bar(i - w / 2, b, w, color=BASE, zorder=3, label="random + standard fit" if i == 0 else None)
             ax.bar(i + w / 2, o, w, color=OURS, zorder=3, label="proxy-chosen + weighted fit" if i == 0 else None)
             ax.hlines(pool, i - w, i + w, colors=INK, linestyles=(0, (2.5, 1.5)), lw=1, zorder=4,
                       label="all 100,000 gold labels" if i == 0 else None)
@@ -76,7 +76,7 @@ def too_low_bars(out: Path):
         ax.tick_params(axis="x", length=0)
     axes[0].set_ylabel("forecasts that are too low")
     h, lab = axes[0].get_legend_handles_labels()
-    order = [lab.index(x) for x in ("random + Jones fit", "proxy-chosen + weighted fit", "all 100,000 gold labels")]
+    order = [lab.index(x) for x in ("random + standard fit", "proxy-chosen + weighted fit", "all 100,000 gold labels")]
     fig.legend([h[i] for i in order], [lab[i] for i in order], loc="lower center", ncol=3, frameon=False, fontsize=8.5, handlelength=1.4,
                bbox_to_anchor=(0.5, -0.02))
     fig.tight_layout(pad=0.3, w_pad=1.5, rect=(0, 0.08, 1, 1))

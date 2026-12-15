@@ -58,7 +58,7 @@
 \begin{itemize}\setlength{\itemsep}{0.7em}
 \item We can afford about \G{500} gold safety evaluations.
 \item We need $Q(N)$, the score exceeded once in $N$ queries ($N$ = 10{,}000 or 50{,}000).
-\item Jones et al.\ (2025) fit the top scores and extrapolate.
+\item The standard method fits a line to the top scores and extrapolates {\color{muted}\footnotesize(Jones et al., 2025)}.
 \item A rare mode (20 of 100{,}000 tasks) is in a random 500 only \G{9\%} of the time, so forecasts are \R{too low in 81--86\%} of runs, the dangerous direction.
 \end{itemize}
 \end{column}
@@ -92,7 +92,7 @@
   \node[box] (a) {\textbf{Pool} of 100{,}000 tasks,\\proxy score on every task};
   \node[box,right=of a] (b) {\textbf{Pick 500} for gold:\\80\% proxy's top,\\20\% at random};
   \node[box,right=of b] (c) {\textbf{Gold scores} with weights\\$w=\frac{1}{nq}\le 5$};
-  \node[box,right=of c,fill=goldbg,draw=gold] (d) {\textbf{Weighted Jones fit}\\$\rightarrow\ \Qh(N)$};
+  \node[box,right=of c,fill=goldbg,draw=gold] (d) {\textbf{Weighted tail fit}\\$\rightarrow\ \Qh(N)$};
   \draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d);
 \end{tikzpicture}
 
@@ -110,7 +110,7 @@
 \begin{column}{0.47\textwidth}
 \textbf{Study}
 \begin{itemize}\small\setlength{\itemsep}{0.2em}
-\item Baseline: 500 random tasks + Jones fit
+\item Baseline: 500 random tasks + the standard fit
 \item Main metric: \G{share of forecasts that are too low}, plus RMSE
 \item 72 settings $\times$ 2{,}000 paired trials, pre-registered test, rerun on a fresh seed
 \end{itemize}
