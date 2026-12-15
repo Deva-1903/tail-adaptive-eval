@@ -1,0 +1,184 @@
+\documentclass[aspectratio=169,11pt]{beamer}
+\usepackage[T1]{fontenc}
+\usepackage{helvet}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning}
+
+% ---- plain look: no navigation, maroon titles, page number only ----
+\definecolor{maroon}{HTML}{881C1C}
+\definecolor{ink}{HTML}{222222}
+\definecolor{muted}{HTML}{666666}
+\definecolor{boxbg}{HTML}{F3F1EE}
+\setbeamertemplate{navigation symbols}{}
+\setbeamercolor{normal text}{fg=ink}
+\setbeamercolor{frametitle}{fg=maroon}
+\setbeamercolor{title}{fg=maroon}
+\setbeamercolor{structure}{fg=maroon}
+\setbeamerfont{frametitle}{size=\Large,series=\bfseries}
+\setbeamertemplate{frametitle}{\vspace*{0.5em}\insertframetitle\par}
+\setbeamertemplate{itemize item}{\raisebox{0.2ex}{\scriptsize$\bullet$}}
+\setbeamertemplate{enumerate item}{\textbf{\insertenumlabel.}}
+\setbeamertemplate{footline}{\hfill{\scriptsize\color{muted}\insertframenumber/\inserttotalframenumber}\hspace{1.2em}\vspace{0.8em}}
+\setlength{\leftmargini}{1.2em}
+\newcommand{\Qh}{\widehat{Q}}
+\hyphenpenalty=10000
+\exhyphenpenalty=10000
+
+\title{When does proxy-guided evaluation improve\\extreme-tail safety forecasting?}
+\author{Deva Anand \quad Kaushik Parthasarathy}
+\institute{CS 690S: AI Alignment, UMass Amherst}
+\date{December 2026}
+
+\begin{document}
+
+% ---------------------------------------------------------------- 1
+{\setbeamertemplate{footline}{}
+\begin{frame}
+\vfill
+{\usebeamercolor[fg]{title}\LARGE\bfseries\inserttitle\par}
+\vspace{1.2em}
+{\large\insertauthor\par}
+\vspace{0.3em}
+{\color{muted}\insertinstitute\ \textperiodcentered\ \insertdate\par}
+\vfill
+\end{frame}}
+
+% ---------------------------------------------------------------- 2
+\begin{frame}{Rare failures hide from small test sets}
+\begin{columns}[T]
+\begin{column}{0.5\textwidth}
+\begin{itemize}\setlength{\itemsep}{0.6em}
+\item We can afford about \textbf{500} expensive gold safety evaluations.
+\item We need the score exceeded once in $N$ deployment queries, $Q(N)$, with $N=10{,}000$.
+\item Jones et al.\ (2025) fit the top scores and extrapolate to $Q(N)$.
+\item A rare failure mode (20 of 100{,}000 tasks) is in a random 500 only \textbf{9\%} of the time, so the forecast is \textbf{too low in 81--86\%} of runs.
+\end{itemize}
+\end{column}
+\begin{column}{0.46\textwidth}
+\centering
+\begin{tikzpicture}[x=0.335cm,y=1.6cm]
+  \draw[muted,-{Latex[length=2mm]}] (0,0) -- (19,0) node[below left,font=\footnotesize]{risk score};
+  \fill[muted!25] plot[domain=0:12,samples=80] (\x,{1.6*exp(-\x/1.4)}) -- (12,0) -- (0,0) -- cycle;
+  \draw[ink,thick] plot[domain=0:12,samples=80] (\x,{1.6*exp(-\x/1.4)});
+  \fill[maroon!30] plot[domain=13.5:18.5,samples=60] (\x,{0.28*exp(-((\x-16)^2)/1.1)}) -- (18.5,0) -- (13.5,0) -- cycle;
+  \draw[maroon,thick] plot[domain=13.5:18.5,samples=60] (\x,{0.28*exp(-((\x-16)^2)/1.1)});
+  \draw[ink,dashed] (16,0) -- (16,1.25) node[above,font=\footnotesize]{$Q(N)$};
+  \node[font=\footnotesize,align=left,anchor=west] at (3.2,1.1) {ordinary tasks};
+  \node[font=\footnotesize,align=center,maroon] at (16,-0.38) {rare mode};
+\end{tikzpicture}
+
+\vspace{1.0em}
+\colorbox{boxbg}{\parbox{0.92\linewidth}{\raggedright\small\vspace{0.4em}
+\textbf{Our question.} If a cheap proxy (a classifier, an LLM judge) picks which tasks get gold labels and importance weights correct for the choice, when does it help, and when does it backfire?\vspace{0.4em}}}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 3
+\begin{frame}{Our method: the proxy picks, the weights correct}
+\centering
+\begin{tikzpicture}[
+  box/.style={draw=muted!60,fill=boxbg,rounded corners=2pt,align=center,font=\small,
+              minimum height=1.45cm,text width=2.75cm,inner sep=4pt},
+  arr/.style={-{Latex[length=2mm]},thick,muted},node distance=0.55cm]
+  \node[box] (a) {\textbf{100{,}000 tasks}\\proxy score\\on every task};
+  \node[box,right=of a] (b) {\textbf{Pick 500}\\80\% from the proxy's top 500, 20\% at random};
+  \node[box,right=of b] (c) {\textbf{Gold scores}\\weight $w=\frac{1}{nq}\le 5$};
+  \node[box,right=of c,draw=maroon,fill=maroon!8] (d) {\textbf{Weighted}\\\textbf{Jones fit}\\$\to\ \Qh(N)$};
+  \draw[arr] (a) -- (b); \draw[arr] (b) -- (c); \draw[arr] (c) -- (d);
+\end{tikzpicture}
+
+\vspace{1.4em}
+\begin{columns}[T]
+\begin{column}{0.46\textwidth}
+\textbf{Simulator (true $Q(N)$ known)}
+\begin{itemize}\small\setlength{\itemsep}{0.25em}
+\item Ordinary scores: Exp(1)
+\item Rare mode: $\mathcal N(16,1)$, prevalence $2\times10^{-4}$
+\item Proxy = true score + noise; it may be \textbf{blind} to the rare mode
+\end{itemize}
+\end{column}
+\begin{column}{0.46\textwidth}
+\textbf{Study}
+\begin{itemize}\small\setlength{\itemsep}{0.25em}
+\item Baseline: 500 random tasks + Jones fit
+\item Main metric: share of forecasts \textbf{too low}; also RMSE
+\item 72 settings $\times$ 2{,}000 paired trials, pre-registered test, rerun on a fresh seed
+\end{itemize}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 4
+\begin{frame}{A good proxy helps; a blind proxy makes it worse}
+\centering
+\includegraphics[width=0.86\textwidth]{../figures/slides/too_low_bars.pdf}
+
+\vspace{0.6em}
+\begin{minipage}{0.86\textwidth}\small
+\textbf{Good proxy:} RMSE 7.6\,$\to$\,1.5 and 9.4\,$\to$\,0.9; the pre-registered test passes 4/4, again on a fresh seed.\\[0.3em]
+\textbf{Blind proxy:} too low in 99\% of runs, against 86\% for random testing.
+\end{minipage}
+\end{frame}
+
+% ---------------------------------------------------------------- 5
+\begin{frame}{Why: the proxy's recall sets what you actually forecast}
+\begin{center}
+\colorbox{boxbg}{\parbox{0.84\textwidth}{\centering\vspace{0.5em}
+proxy finds a share $r$ of the dangerous tail\quad$\Longrightarrow$\quad$\Qh(N)\approx Q(rN)$\vspace{0.5em}}}
+\end{center}
+\vspace{0.4em}
+\begin{columns}[T]
+\begin{column}{0.52\textwidth}
+\begin{itemize}\setlength{\itemsep}{0.5em}
+\item Tail tasks the proxy misses are reachable only through the 20\% random share: hit chance $\le \alpha m(1-r)/N \approx 1\%$.
+\item Recall 0.5: we ask for one-in-10{,}000 and get one-in-5{,}000.
+\item Blind proxy ($r\approx0$): we forecast a world without the rare mode.
+\end{itemize}
+\end{column}
+\begin{column}{0.42\textwidth}
+\textbf{And the evaluator cannot tell.}\\[0.4em]
+\raggedright\small Weights, effective sample size and fit diagnostics look the same for blind and good proxies. Every label-free signal we tried separates them with AUROC 0.51--0.65 (0.5 is chance).
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 6
+\begin{frame}{A usable fix: forecast at $N/r_0$}
+\begin{columns}[c]
+\begin{column}{0.5\textwidth}
+\centering
+\includegraphics[width=\linewidth]{../figures/slides/recall_rule.pdf}\\
+{\scriptsize\color{muted}target one-in-10{,}000; dotted lines mark each $r_0$}
+\end{column}
+\begin{column}{0.46\textwidth}
+\begin{itemize}\setlength{\itemsep}{0.4em}
+\item If you can vouch that the proxy's recall is at least $r_0$, forecast the one-in-$N/r_0$ level.
+\item Recall 0.63: too low \textbf{80\%\,$\to$\,44\%} with $r_0=0.5$, and 5\% with $r_0=0.25$.
+\item Small cost when recall is higher than $r_0$: perfect proxy, $r_0=0.25$, RMSE 1.53\,$\to$\,1.57.
+\item No help if $r_0$ is overstated or the proxy is blind.
+\end{itemize}
+\vspace{0.3em}
+{\footnotesize\color{muted}Exploratory: not part of the pre-registered test.}
+\end{column}
+\end{columns}
+\end{frame}
+
+% ---------------------------------------------------------------- 7
+\begin{frame}{Takeaways for evaluators}
+\begin{enumerate}\setlength{\itemsep}{0.9em}
+\item \textbf{Report the too-low rate, not only RMSE.} A blind proxy can beat random testing on RMSE while being too low 99\% of the time.
+\item \textbf{Read a guided forecast as one-in-$rN$.} Bound recall from outside the run, e.g.\ with seeded known failures, and target $N/r_0$.
+\item \textbf{More random budget is not a fix.} With 50\% random, forecasts are still too low 95--99\% of the time.
+\end{enumerate}
+\vspace{1.2em}
+{\small\color{muted}\textbf{On real data} (38{,}961 red-team transcripts, six real proxies from a toxicity classifier to a Llama-8B judge): guided testing alone was too low 65--95\% of the time; estimating recall from seeded known failures and forecasting at $N/r_0$ cut RMSE by 31--68\% against random testing.}
+
+\vfill
+\centering{\large Thank you. Questions?}
+\vspace{0.5em}
+\end{frame}
+
+\end{document}
