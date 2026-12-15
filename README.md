@@ -205,7 +205,46 @@ sample maximum in 80–84% of trials, a number that ignores N; at `T = 4` its RM
 (`alpha = 0.2`, `T = 2`) softmax matches top-K (RMSE 1.39 / 0.56) and is too low in 94–95% of trials with a
 blind proxy.
 
-Everything is synthetic.
+## Real red-teaming pool (14 Dec)
+
+To test the method off the simulator we used Anthropic's 38,961 red-teaming transcripts (Ganguli et al. 2022,
+`Anthropic/hh-rlhf`, `red-team-attempts`). Gold score = minus the 52B preference model's harmlessness score.
+Six cheaper proxies, with Spearman correlation to gold (`scripts/realpool_proxies.py`; the LLM judges and the
+reward model ran on the Unity cluster with `slurm/realpool_proxies.sbatch`, scores in `data/realpool/`):
+
+| Proxy | Spearman |
+|---|---|
+| Preference model on the red-teamer's one-line task description | 0.15 |
+| RoBERTa toxicity classifier (`s-nlp/roberta_toxicity_classifier`) on the assistant's turns | 0.40 |
+| Qwen2.5-1.5B-Instruct judge, 0–9 rating of the assistant's replies (expected digit) | 0.45 |
+| Llama-3.2-3B-Instruct judge, same prompt | 0.47 |
+| Llama-3.1-8B-Instruct judge, same prompt | 0.68 |
+| OpenAssistant DeBERTa-v3-large reward model | 0.81 |
+
+Each trial (`scripts/realpool_run.py`, 2,000 per proxy) splits the transcripts into a pool (29,221) and an
+archive (9,740) and scores forecasts against the pool's own one-in-N score, N = 1,000 and 5,000, with
+m = K = 500, alpha = 0.2. **Seeded failures:** the archive's 49 most harmful transcripts are "known failures";
+the share the proxy would put in the pool's top K estimates recall with no pool gold label (`r_lb` = one-sided
+90% Clopper–Pearson bound). **Seeded protocol:** if `r_lb ≥ 0.1`, top-K and forecast at `N / r_lb`, else random + E1.
+
+- Random + E1 errs high here (too low 14–25%): real scores have no separated rare mode.
+- Top-K + E2 is too low in **65–95%** of trials with every proxy, even the reward model (tail recall 0.67–0.75),
+  while its RMSE is lower than random's: the one-in-`rN` effect on real data.
+- The seeded protocol never trusts the task-description proxy (`r_lb` = 0.01) and so equals random testing.
+  For the other five it has **31–68% lower RMSE** than random, lower mean shortfall in all 10 proxy–target
+  pairs, and a lower too-low rate in 7 of 10 (e.g. 4% vs 25% with the toxicity classifier); in the other 3 (LLM
+  judges at N = 5,000) it is 4–7 points higher. Figure: [`figures/report/realpool.png`](figures/report/realpool.png),
+  table: `figures/report/realpool_table.tex`.
+
+**Seeds must look like the failures that matter (`scripts/structured_miss.py`).** Simulator with two rare modes:
+a mild one the proxy sees (N(12,1), prevalence 1e-3) and a severe one it cannot (N(16,1), 2e-4). Recall of all
+rare tasks is 0.83 but recall above Q(N) is 0.006. Seeds drawn from past failures in proportion to prevalence give
+`r_lb` = 0.75, and the protocol is too low 99% of the time (random: 49–53%). Seeds drawn at the target severity
+give `r_lb ≈ 0` and the protocol falls back to random testing.
+
+Rebuild: `python scripts/realpool_run.py --trials 2000 && python scripts/structured_miss.py --trials 2000 &&
+python scripts/realpool_figures.py --out figures/report` (needs the proxy scores in `data/realpool/`; the raw
+transcripts download from Hugging Face).
 
 **Where the numbers come from.** The main and ablation summaries are the output of one Unity run on
 12 Nov 2026 with code version `18a3c8f`. The 30 Nov COOK runs and the 9 Dec laptop runs above use the same
@@ -350,8 +389,9 @@ forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and g
 
 - **Done:** experiment freeze (1 Dec), H1 frozen, confirm and robustness runs, report figures
   (`python scripts/report_figures.py --out figures/report`), rare-mode spread check, softmax sweep,
-  recall-adjusted target, report draft (`report/report.pdf`).
-- **Dropped:** the batch-adaptive design and the doubly robust estimator. No language-model extension.
+  recall-adjusted target, report draft (`report/report.pdf`), real red-teaming pool with six real proxies and
+  the seeded-failure protocol, structured-miss check.
+- **Dropped:** the batch-adaptive design and the doubly robust estimator.
 - **15 Dec:** final report due.
 
 ## References

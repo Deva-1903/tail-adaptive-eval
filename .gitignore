@@ -31,3 +31,15 @@ report/*.out
 report/*.fls
 report/*.fdb_latexmk
 report/*.synctex.gz
+
+# real red-team pool: raw transcripts download from Hugging Face; per-trial rows are regenerated in ~1 min
+data/realpool/red_team_attempts.jsonl.gz
+results/summary/realpool/trials.parquet
+
+# slide build artifacts
+slides/*.aux
+slides/*.log
+slides/*.nav
+slides/*.out
+slides/*.snm
+slides/*.toc
