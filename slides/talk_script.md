@@ -1,4 +1,4 @@
-# 690S talk script, v2 (trimmed, with the real-data result)
+# 690S talk script (5 minutes, final deck `final.pdf`)
 
 About 560 spoken words, roughly 3:45 at a normal pace, which leaves about a minute for pauses, pointing at
 charts and transitions. Kaushik: slides 1–4 (about 290 words). Deva: slides 5–7 (about 270 words).

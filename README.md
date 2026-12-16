@@ -259,7 +259,8 @@ proxy-guided designs, which is where the fix applies; none of the numbers quoted
 |---|---|---|
 | [`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) | 18-page plain-language explainer, written for a first-year student | The problem, the idea and every concept, from scratch |
 | [`690s_Project.pdf`](690s_Project.pdf) | The one-page proposal | What we promised and the original hypotheses |
-| [`report/report.pdf`](report/report.pdf) | The final report (7 pages) | Everything: theory, results, rule for evaluators, limitations |
+| [`report/report.pdf`](report/report.pdf) | The final report (8 pages) | Everything: theory, results, rule for evaluators, limitations |
+| [`slides/final.pdf`](slides/final.pdf) | The 5-minute class presentation ([talk script](slides/talk_script.md)) | The project at a conceptual level |
 | [`checkin/checkin.pdf`](checkin/checkin.pdf) | The 2-page check-in (12 Nov 2026) | Status at mid-project |
 | [`plan/project_plan.pdf`](plan/project_plan.pdf) | 32-page plan with a theory guide (sections T1–T11) | The statistics behind the method, milestones, who does what |
 | [`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md) | Ablation tables | Effect of budget `m`, fit points `k`, proxy budget `K`, adaptive design |
@@ -307,14 +308,19 @@ experiments/
   make_tasks.py         expand a config into Slurm array tasks
 scripts/              aggregate.py, plots.py, ablation_report.py, switch_point.py, blind_check.py,
                       report_figures.py, recall_adjusted.py, softmax_sweep.py, calibrate_proxy.py, add_cis.py,
-                      recompute_headline.py, sync_unity.sh
+                      recompute_headline.py, structured_miss.py, sync_unity.sh;
+                      realpool_proxies.py, realpool_run.py, realpool_figures.py (real red-teaming pool);
+                      deck_figures.py (figures for the final slides)
 slurm/                job scripts for Unity and COOK (cook_run.sbatch); postprocess.sh is shared
 tests/                sanity checks (see below)
+data/realpool/        proxy scores for the real red-teaming pool (the raw transcripts download from Hugging Face)
 results/summary/      per-cell summaries, paired comparisons, primary-family test (committed)
 results/raw_sample/   200 raw trials for each of the three headline cells, and all 2,000 trials of
                       lognormal cell 1 for the cliff figure (committed)
-figures/              all figures and the ablation tables; figures/report/ holds the report's table and figures
+figures/              all figures and the ablation tables; figures/report/ holds the report's tables and figures,
+                      figures/slides/ the presentation's
 report/               the final report: LaTeX source and PDF
+slides/               the 5-minute class presentation: final.tex, final.pdf and the talk script
 checkin/              the check-in: LaTeX source, PDF, figure script
 checkin_additions/    extra runs behind the check-in: softmax baseline, matched-label comparison,
                       blow-up reproduction, with their outputs
@@ -392,7 +398,7 @@ forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and g
   recall-adjusted target, report draft (`report/report.pdf`), real red-teaming pool with six real proxies and
   the seeded-failure protocol, structured-miss check.
 - **Dropped:** the batch-adaptive design and the doubly robust estimator.
-- **15 Dec:** final report due.
+- **15 Dec:** final report and code submitted.
 
 ## References
 
