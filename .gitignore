@@ -10,19 +10,40 @@ logs/
 experiments/tasks/
 VERSION
 
-# LaTeX build artifacts
-plan/*.aux
-plan/*.log
-plan/*.out
-plan/*.toc
-plan/*.fls
-plan/*.fdb_latexmk
-plan/*.synctex.gz
+# LaTeX build artifacts (midpoint check-in)
+midpoint_checkin/*.aux
+midpoint_checkin/*.log
+midpoint_checkin/*.out
+midpoint_checkin/*.fls
+midpoint_checkin/*.fdb_latexmk
+midpoint_checkin/*.synctex.gz
 
 .DS_Store
 
-# personal notes
+# personal notes and planning documents
 notes/
+
+# local scratch
+tmp/
+
+# AI tool working dirs
+.claude/
+.codex/
+.agents/
+.gemini/
+.cursor/
+.aider*
+
+# plot scripts write PDF and PNG; only the PDFs and the PNGs shown in the README are kept
+figures/**/*.png
+midpoint_checkin/*.png
+!figures/report/lognormal_cliff.png
+!figures/report/realpool.png
+!figures/report/recall_adjusted.png
+!figures/report/robustness.png
+
+# hand-in archive (make_zip.sh)
+*.zip
 
 # report build artifacts
 report/*.aux

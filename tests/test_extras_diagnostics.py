@@ -7,7 +7,7 @@ import numpy as np
 
 
 def test_extras_records_repeated_maximum_fallback_and_resolution():
-    path = Path(__file__).resolve().parents[1] / "checkin_additions" / "run_extras.py"
+    path = Path(__file__).resolve().parents[1] / "midpoint_checkin" / "additions" / "run_extras.py"
     spec = importlib.util.spec_from_file_location("run_extras", path)
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)

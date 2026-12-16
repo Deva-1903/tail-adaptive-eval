@@ -2,9 +2,8 @@
 
 CS 690S (AI Alignment, Fall 2026) final project · Deva Anand and Kaushik Parthasarathy
 
-The final report is [`report/report.pdf`](report/report.pdf). New here? Read
-[`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) first. It explains the whole project with
-no background assumed. This README is the short version plus how to run the code.
+The final report is [`report/report.pdf`](report/report.pdf). This README is the short version plus how to
+run the code.
 
 ## The project in one minute
 
@@ -132,7 +131,7 @@ Other things worth knowing before reading the numbers:
   of trials at `m = 1000`, `k = 5`). In those cells the guard fires every time and "E2" is simply E3.
 - **Budget fairness.** Top-K at `alpha = 0.2` redraws tasks, so it grades about 375 distinct tasks against 499
   for random testing. Giving random testing exactly as many distinct tasks leaves its RMSE unchanged (7.40 vs
-  7.39 on 500 trials, `checkin_additions/`).
+  7.39 on 500 trials, `midpoint_checkin/additions/`).
 
 ## Final runs (30 Nov)
 
@@ -253,40 +252,15 @@ fix to how a line fit with no spread is detected. The main grid agrees with the 
 rounding and the H1 test is identical. In the ablation, the only rows that changed are E1 and unguarded E2 on
 proxy-guided designs, which is where the fix applies; none of the numbers quoted above moved.
 
-## Which document to read
+## Documents
 
-| Document | What it is | Read it for |
-|---|---|---|
-| [`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) | 18-page plain-language explainer, written for a first-year student | The problem, the idea and every concept, from scratch |
-| [`690s_Project.pdf`](690s_Project.pdf) | The one-page proposal | What we promised and the original hypotheses |
-| [`report/report.pdf`](report/report.pdf) | The final report (8 pages) | Everything: theory, results, rule for evaluators, limitations |
-| [`slides/final.pdf`](slides/final.pdf) | The 5-minute class presentation ([talk script](slides/talk_script.md)) | The project at a conceptual level |
-| [`checkin/checkin.pdf`](checkin/checkin.pdf) | The 2-page check-in (12 Nov 2026) | Status at mid-project |
-| [`plan/project_plan.pdf`](plan/project_plan.pdf) | 32-page plan with a theory guide (sections T1–T11) | The statistics behind the method, milestones, who does what |
-| [`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md) | Ablation tables | Effect of budget `m`, fit points `k`, proxy budget `K`, adaptive design |
-
-<details>
-<summary><b>Where the plan and the explainer are out of date</b> (they were written on 5 Nov, before the code)</summary>
-
-The code and this README are current. The differences:
-
-- **E2** works on the individual draws, repeats included. That is what makes it equal E1 exactly under
-  random testing. The plan describes an earlier version that merged repeated draws.
-- **The E2 guard** is unit-free (a slope test against the end-point secant, plus an over-extrapolation test).
-  The plan describes a fixed slope cutoff of −0.05.
-- **The main grid** has 72 cells (2 mixtures × 3 `eps` × 12 proxy settings), with every design evaluated
-  inside each trial. The plan says 108.
-- **The discovery formula** `1 − (1 − q(R))^m` is used for fixed designs only. The plan's product form does
-  not hold for adaptive designs.
-- **The full-pool quantile** is a benchmark, not a lower bound on error. The plan calls it an "oracle floor".
-- **Schwarzer & Niekum** revised their paper on 9 Nov (arXiv v4). The rank-term constant we reproduce is now
-  0.793 (the plan quotes 0.794 from v3), and their appendix letters changed.
-- **The explainer's pilot table** (200 trials) is superseded by the results above. In particular a blind
-  proxy is not uniformly worse on RMSE.
-- **The final report** may be 4–8 pages, single or double column, with a contribution statement for each of
-  us. The plan assumes about 4 two-column pages.
-
-</details>
+| Document | What it is |
+|---|---|
+| [`report/report.pdf`](report/report.pdf) | The final report: theory, results, rule for evaluators, limitations |
+| [`slides/final.pdf`](slides/final.pdf) | The 5-minute class presentation |
+| [`midpoint_checkin/checkin.pdf`](midpoint_checkin/checkin.pdf) | The 2-page midpoint check-in (12 Nov 2026) |
+| [`midpoint_checkin/additions/`](midpoint_checkin/additions/) | Extra runs behind the check-in: softmax baseline, matched-label comparison, blow-up reproduction |
+| [`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md) | Ablation tables: effect of budget `m`, fit points `k`, proxy budget `K`, adaptive design |
 
 ## Repository map
 
@@ -318,13 +292,13 @@ results/summary/      per-cell summaries, paired comparisons, primary-family tes
 results/raw_sample/   200 raw trials for each of the three headline cells, and all 2,000 trials of
                       lognormal cell 1 for the cliff figure (committed)
 figures/              all figures and the ablation tables; figures/report/ holds the report's tables and figures,
-                      figures/slides/ the presentation's
+                      figures/slides/ the presentation's. Committed as PDF; the only PNGs kept are the four
+                      shown in this README
 report/               the final report: LaTeX source and PDF
-slides/               the 5-minute class presentation: final.tex, final.pdf and the talk script
-checkin/              the check-in: LaTeX source, PDF, figure script
-checkin_additions/    extra runs behind the check-in: softmax baseline, matched-label comparison,
-                      blow-up reproduction, with their outputs
-plan/                 the plan and the plain-language explainer (PDFs)
+slides/               the 5-minute class presentation: final.tex and final.pdf
+midpoint_checkin/     the midpoint check-in: LaTeX source, PDF, figure script
+  additions/            extra runs behind the check-in (run_extras.py, blowup_repro.py) and their outputs
+make_zip.sh           zip the code, results, slides and reports for hand-in
 ```
 
 ## Run it yourself
@@ -337,6 +311,12 @@ pytest                                                    # sanity checks, a few
 python experiments/run_cell.py --config experiments/configs/pilot.yaml --all --out-dir results/raw/pilot
 python scripts/aggregate.py results/raw/pilot --out-dir results/summary/pilot --config experiments/configs/pilot.yaml
 python scripts/plots.py results/summary/pilot --out figures/pilot
+```
+
+To package the project (code, results, slides and reports; git-ignored files are left out):
+
+```bash
+bash make_zip.sh                                          # writes tail-adaptive-eval.zip
 ```
 
 The full sweeps on Unity:
@@ -371,11 +351,11 @@ committed.
   block, with Holm-adjusted p-values.
 - `results/summary/<config>/completeness.csv`: trials found per cell.
 - `figures/<config>/`: RMSE, too-low rate and discovery against `alpha`, and the crossover plot against proxy
-  recall.
+  recall. The plot scripts write PDF and PNG; the PNGs are git-ignored.
 
 ## How we know the code is right
 
-The tests are the plan's sanity checks S1–S8, run on every push:
+The tests are sanity checks, run on every push:
 
 - The exact `Q(N)` agrees with Monte Carlo.
 - E1 reproduces the bias Schwarzer & Niekum derive for it (0.79 against their 0.793 at `k = 10`, `N/m = 10`).
@@ -395,7 +375,7 @@ forecasts, mostly with `K = 100`; these are counted in the `n_nan` column, and g
 
 - **Done:** experiment freeze (1 Dec), H1 frozen, confirm and robustness runs, report figures
   (`python scripts/report_figures.py --out figures/report`), rare-mode spread check, softmax sweep,
-  recall-adjusted target, report draft (`report/report.pdf`), real red-teaming pool with six real proxies and
+  recall-adjusted target, final report (`report/report.pdf`), real red-teaming pool with six real proxies and
   the seeded-failure protocol, structured-miss check.
 - **Dropped:** the batch-adaptive design and the doubly robust estimator.
 - **15 Dec:** final report and code submitted.
