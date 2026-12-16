@@ -2,6 +2,9 @@
 
 CS 690S (AI Alignment, Fall 2026) final project · Deva Anand and Kaushik Parthasarathy
 
+Deva Anand and Kaushik Parthasarathy contributed equally to this project (50% each); the report's
+Contributions section lists who did what.
+
 The final report is [`report/report.pdf`](report/report.pdf). New here? Read
 [`plan/project_explained_simply.pdf`](plan/project_explained_simply.pdf) first. It explains the whole project with
 no background assumed. This README is the short version plus how to run the code.
