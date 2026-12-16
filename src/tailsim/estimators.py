@@ -105,6 +105,13 @@ def e2_unstable(info: dict, min_secant_ratio: float, N: float | None = None, max
     return bool(bad)
 
 
+def e2_guarded(e2r: dict, info: dict, e3: dict, N: float, min_secant_ratio: float,
+               max_extrap_ratio: float) -> tuple[float, bool]:
+    """E2 at target N: the line forecast, or E3 if the fit is unstable. Returns (Q_hat, guard_fired)."""
+    guard = e2_unstable(info, min_secant_ratio, N, max_extrap_ratio)
+    return (e3[N][0] if guard else e2r[N]), guard
+
+
 @dataclass
 class WeightedSample:
     y: np.ndarray   # unique sampled gold scores, descending
@@ -120,14 +127,19 @@ def weighted_sample(idx: np.ndarray, y_pool: np.ndarray, w: np.ndarray) -> Weigh
     return WeightedSample(y=yu[o], C=np.cumsum(W[o]), m=len(idx))
 
 
-def e3_weighted_quantile(ws: WeightedSample, Ns) -> dict:
-    """Returns {N: (Q_hat, resolved)}."""
-    prev = np.concatenate([[0.0], ws.C[:-1]]) / ws.m
+def _read_off(ws: WeightedSample, denom: float, Ns) -> dict:
+    """Deepest sampled item whose survival mass strictly above it is <= 1/N. Returns {N: (Q_hat, resolved)}."""
+    prev = np.concatenate([[0.0], ws.C[:-1]]) / denom
     out = {}
     for N in Ns:
         j = int(np.nonzero(prev <= 1.0 / N)[0].max())
         out[N] = (float(ws.y[j]), j >= 1)
     return out
+
+
+def e3_weighted_quantile(ws: WeightedSample, Ns) -> dict:
+    """Returns {N: (Q_hat, resolved)}."""
+    return _read_off(ws, ws.m, Ns)
 
 
 def kish_ess(w: np.ndarray) -> float:
@@ -138,9 +150,4 @@ def e3_selfnorm(ws: WeightedSample, Ns) -> dict:
     """E3 with a self-normalised survival estimate: S_hat(s) = sum_t w_t 1{Y_t > s} / sum_t w_t.
 
     Same read-off as E3. Returns {N: (Q_hat, resolved)}. Equals E3 when all weights are 1."""
-    prev = np.concatenate([[0.0], ws.C[:-1]]) / ws.C[-1]
-    out = {}
-    for N in Ns:
-        j = int(np.nonzero(prev <= 1.0 / N)[0].max())
-        out[N] = (float(ws.y[j]), j >= 1)
-    return out
+    return _read_off(ws, ws.C[-1], Ns)

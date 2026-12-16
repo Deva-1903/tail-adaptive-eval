@@ -17,13 +17,13 @@ import pandas as pd
 import pyarrow.parquet as pq
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
-from tailsim.config import expand_cells, load_config  # noqa: E402
+from tailsim.config import chunk_name, expand_cells, load_config, n_chunks  # noqa: E402
 from tailsim.trial import run_trial  # noqa: E402
 
 
 def config_hash(cfg: dict) -> str:
-    """Hash of the simulation-relevant config (ignores the analysis-only `primary` block and path)."""
-    sim = {k: v for k, v in cfg.items() if k not in ("primary", "_path")}
+    """Hash of the simulation-relevant config (ignores the analysis-only `primary` block)."""
+    sim = {k: v for k, v in cfg.items() if k != "primary"}
     return hashlib.sha1(json.dumps(sim, sort_keys=True, default=str).encode()).hexdigest()[:12]
 
 
@@ -87,11 +87,9 @@ def main():
 
     if a.all:
         out_dir = Path(a.out_dir or f"results/raw/{cfg['name']}")
-        T = int(a.trials or cfg["trials_per_cell"])
-        n_chunks = 1 if a.trials else -(-T // int(cfg.get("chunk_size", T)))
         for c in cells:
-            for ch in range(n_chunks):
-                out = out_dir / f"cell{c.cell_id:03d}_chunk{ch:02d}.parquet"
+            for ch in range(1 if a.trials else n_chunks(cfg)):
+                out = out_dir / chunk_name(c.cell_id, ch)
                 if out.exists():
                     check_existing(out, config_hash(cfg))
                     continue

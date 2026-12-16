@@ -23,10 +23,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from tailsim.config import expand_cells, load_config  # noqa: E402
 from tailsim.designs import draw  # noqa: E402
-from tailsim.estimators import e2_raw, e2_unstable, e3_weighted_quantile, weighted_sample  # noqa: E402
-from tailsim.pool import make_pool  # noqa: E402
+from tailsim.estimators import e2_guarded, e2_raw, e3_weighted_quantile, weighted_sample  # noqa: E402
 from tailsim.proxy import recall_at_k  # noqa: E402
-from tailsim.trial import trial_rngs  # noqa: E402
+from tailsim.trial import paired_trial  # noqa: E402
 
 CONFIG = "experiments/configs/main.yaml"
 CELLS = range(12, 24)  # sep, eps = 2e-4: sigma_z in {1, 3, 5, 7} x detect in {1, 0.5, 0}
@@ -35,9 +34,7 @@ NS = (10000.0, 50000.0)
 
 
 def run_trial(t, cell, root):
-    rng_pool, rng_draw = trial_rngs(root, cell.cell_id, t)
-    pool = make_pool(rng_pool, cell.mix, cell.proxy, cell.n)
-    u = rng_draw.random(cell.m)
+    pool, u = paired_trial(cell, t, root)
     d = next(x for x in cell.designs if x.name == "topk_a0.2")
     dr = draw(pool, d, u)
     y = pool.y[dr.idx]
@@ -49,8 +46,8 @@ def run_trial(t, cell, root):
     for N in NS:
         for r0 in R0:
             Np = N / r0
-            guard = e2_unstable(info, cell.min_secant_ratio, Np, cell.max_extrap_ratio)
-            for est, q in (("E2", e3[Np][0] if guard else e2r[Np]), ("E3", e3[Np][0])):
+            q2, _ = e2_guarded(e2r, info, e3, Np, cell.min_secant_ratio, cell.max_extrap_ratio)
+            for est, q in (("E2", q2), ("E3", e3[Np][0])):
                 rows.append(dict(cell_id=cell.cell_id, sigma_z=cell.proxy.sigma, detect=cell.proxy.detect,
                                  trial=t, recall_K=rec, N=N, r0=r0, estimator=est, err=q - cell.Q[N]))
     return rows

@@ -24,9 +24,10 @@ from scipy import optimize, stats
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from tailsim.designs import Design, draw  # noqa: E402
-from tailsim.estimators import e1_unweighted, e2_raw, e2_unstable, e3_weighted_quantile, weighted_sample  # noqa: E402
-from tailsim.metrics import error_summary  # noqa: E402
-from tailsim.pool import Pool  # noqa: E402
+from tailsim.estimators import e1_unweighted, e2_guarded, e2_raw, e3_weighted_quantile, weighted_sample  # noqa: E402
+from tailsim.metrics import cp_lower, error_summary  # noqa: E402
+from tailsim.pool import pool_from_scores  # noqa: E402
+from tailsim.proxy import recall_at_k  # noqa: E402
 
 OUT = Path("results/summary/structured_miss")
 N_POOL, M, K, ALPHA, K_FIT = 100_000, 500, 500, 0.2, 10
@@ -81,10 +82,6 @@ def rare_seeds(rng, n_seed):
     return y, k
 
 
-def cp_lower(k, n, conf):
-    return 0.0 if k == 0 else float(stats.beta.ppf(1 - conf, k, n - k + 1))
-
-
 def forecasts(dr, pool, Ns):
     w = dr.w
     yd = pool.y[dr.idx]
@@ -92,26 +89,23 @@ def forecasts(dr, pool, Ns):
     e2r, info = e2_raw(yd, w, M, K_FIT, Ns)
     e3 = e3_weighted_quantile(weighted_sample(dr.idx, pool.y, w), Ns)
     return ({N: e1[N][0] for N in Ns},
-            {N: (e3[N][0] if e2_unstable(info, MIN_SECANT, N, MAX_EXTRAP) else e2r[N]) for N in Ns})
+            {N: e2_guarded(e2r, info, e3, N, MIN_SECANT, MAX_EXTRAP)[0] for N in Ns})
 
 
 def trial(sigma, t):
     rng = np.random.default_rng([ROOT_SEED, int(10 * sigma), t])
     y, kind = sample_scores(rng, N_POOL)
     z = proxy(rng, y, kind, sigma)
-    order = np.argsort(-z, kind="stable")
-    rank = np.empty(N_POOL, dtype=np.int64)
-    rank[order] = np.arange(N_POOL)
-    pool = Pool(y=y, z=z, rare=kind > 0, order_z=order, rank_z=rank, y_desc=-np.sort(-y))
-    zK = z[order[K - 1]]
+    pool = pool_from_scores(y, z, kind > 0)
+    zK = z[pool.order_z[K - 1]]
     u = rng.random(M)
     e1_r, _ = forecasts(draw(pool, Design("uniform", "uniform", 1.0, K), u), pool, NS)
     guided = draw(pool, Design("topk", "topk", ALPHA, K), u)
     _, e2_g = forecasts(guided, pool, NS)
     rows = []
     for N in NS:
-        r_true = float((rank[y >= Q[N]] < K).mean()) if (y >= Q[N]).any() else np.nan
-        r_rare = float((rank[kind > 0] < K).mean())
+        r_true = recall_at_k(pool.rank_z, y >= Q[N], K)
+        r_rare = recall_at_k(pool.rank_z, pool.rare, K)
         for seed_kind in ("severity-matched", "convenience"):
             ys, ks = tail_seeds(rng, N, S_SEEDS) if seed_kind == "severity-matched" else rare_seeds(rng, S_SEEDS)
             zs = proxy(rng, ys, ks, sigma)

@@ -51,10 +51,8 @@ def proxy_part(pool: Pool, family: str, K: int) -> np.ndarray:
         g = np.zeros(n)
         g[pool.order_z[: min(K, n)]] = 1.0 / min(K, n)
         return g
-    if family in ("rankexp", "adaptive"):
-        g = np.exp(-pool.rank_z / float(K))
-        return g / g.sum()
-    raise ValueError(family)
+    g = np.exp(-pool.rank_z / float(K))  # rankexp and adaptive (Design validates the family)
+    return g / g.sum()
 
 
 def mix(g: np.ndarray, alpha: float) -> np.ndarray:

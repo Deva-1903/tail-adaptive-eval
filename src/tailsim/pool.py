@@ -30,6 +30,11 @@ class Pool:
 def make_pool(rng: np.random.Generator, mix: MixtureSpec, proxy: ProxySpec, n: int) -> Pool:
     y, rare = mix.sample(rng, n)
     z = make_proxy(rng, y, rare, mix, proxy)
+    return pool_from_scores(y, z, rare)
+
+
+def pool_from_scores(y: np.ndarray, z: np.ndarray, rare: np.ndarray) -> Pool:
+    n = len(y)
     order_z = np.argsort(-z, kind="stable")
     rank_z = np.empty(n, dtype=np.int64)
     rank_z[order_z] = np.arange(n)

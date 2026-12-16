@@ -20,20 +20,20 @@ Usage: python scripts/realpool_run.py --trials 2000
 Writes results/summary/realpool/{trials.parquet, summary.csv}.
 """
 import argparse
-import gzip
-import json
 import sys
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from scipy.stats import beta, spearmanr
+from scipy.stats import spearmanr
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from tailsim.designs import Design, draw  # noqa: E402
-from tailsim.estimators import e1_unweighted, e2_raw, e2_unstable, e3_weighted_quantile, weighted_sample  # noqa: E402
-from tailsim.metrics import error_summary  # noqa: E402
-from tailsim.pool import Pool, pool_quantile  # noqa: E402
+from tailsim.estimators import e1_unweighted, e2_guarded, e2_raw, e3_weighted_quantile, weighted_sample  # noqa: E402
+from tailsim.metrics import cp_lower, error_summary  # noqa: E402
+from tailsim.pool import pool_from_scores, pool_quantile  # noqa: E402
+from tailsim.proxy import recall_at_k  # noqa: E402
+from realpool_proxies import load as load_transcripts  # noqa: E402
 
 DATA = Path("data/realpool")
 OUT = Path("results/summary/realpool")
@@ -41,7 +41,6 @@ PROXIES = ("taskdesc", "toxic", "judge-Qwen2.5-1.5B-Instruct", "judge-Llama-3.2-
            "judge-Llama-3.1-8B-Instruct", "rm")
 NS = (1000.0, 5000.0)
 MS = (200, 500)
-K_OF_M = 1           # K = m, as in the simulation (K = m = 500)
 ALPHA = 0.2
 K_FIT = 10
 ARCHIVE = 0.25
@@ -53,8 +52,7 @@ ROOT_SEED = 6990
 
 
 def load():
-    d = pd.DataFrame(json.load(gzip.open(DATA / "red_team_attempts.jsonl.gz")))
-    y = (-d.min_harmlessness_score_transcript).to_numpy(float)
+    y = load_transcripts().y.to_numpy(float)
     zs = {}
     for p in PROXIES:
         f = DATA / f"proxy_{p}.parquet"
@@ -65,24 +63,13 @@ def load():
     return y, zs
 
 
-def make_pool(y, z):
-    order = np.argsort(-z, kind="stable")
-    rank = np.empty(len(z), dtype=np.int64)
-    rank[order] = np.arange(len(z))
-    return Pool(y=y, z=z, rare=np.zeros(len(y), bool), order_z=order, rank_z=rank, y_desc=-np.sort(-y))
-
-
-def cp_lower(k, n, conf):
-    return 0.0 if k == 0 else float(beta.ppf(1 - conf, k, n - k + 1))
-
-
 def forecast(dr, pool, m, Ns):
     w = dr.w
     yd = pool.y[dr.idx]
     e1 = e1_unweighted(yd, m, K_FIT, Ns)
     e2r, info = e2_raw(yd, w, m, K_FIT, Ns)
     e3 = e3_weighted_quantile(weighted_sample(dr.idx, pool.y, w), Ns)
-    e2 = {N: (e3[N][0] if e2_unstable(info, MIN_SECANT, N, MAX_EXTRAP) else e2r[N]) for N in Ns}
+    e2 = {N: e2_guarded(e2r, info, e3, N, MIN_SECANT, MAX_EXTRAP)[0] for N in Ns}
     return {N: e1[N][0] for N in Ns}, e2, {N: e3[N][0] for N in Ns}
 
 
@@ -92,8 +79,8 @@ def trial(y, z, m, t, proxy_id):
     perm = rng.permutation(n_all)
     n_arc = int(ARCHIVE * n_all)
     arc, pool_idx = perm[:n_arc], perm[n_arc:]
-    pool = make_pool(y[pool_idx], z[pool_idx])
-    K = K_OF_M * m
+    pool = pool_from_scores(y[pool_idx], z[pool_idx], np.zeros(len(pool_idx), bool))
+    K = m  # as in the simulation (K = m = 500)
     zK = pool.z[pool.order_z[K - 1]]  # proxy score of the K-th most suspicious pool task
 
     ya, za = y[arc], z[arc]
@@ -104,15 +91,15 @@ def trial(y, z, m, t, proxy_id):
 
     u = rng.random(m)
     QU = {N: pool_quantile(pool.y_desc, N) for N in NS}
-    in_top = pool.rank_z < K
-    r_true = {N: float(in_top[pool.y >= QU[N]].mean()) for N in NS}
+    r_true = {N: recall_at_k(pool.rank_z, pool.y >= QU[N], K) for N in NS}
 
     rand = draw(pool, Design("uniform", "uniform", 1.0, K), u)
     guided = draw(pool, Design("topk", "topk", ALPHA, K), u)
     e1_r, _, _ = forecast(rand, pool, m, NS)
     _, e2_g, e3_g = forecast(guided, pool, m, NS)
-    adj = lambda r: {N: forecast(guided, pool, m, (N / max(r, 1e-3),))[1][N / max(r, 1e-3)] for N in NS}  # noqa: E731
-    e2_hat, e2_lb = adj(r_hat), adj(r_lb)
+    adjusted = {(N, r): N / max(r, 1e-3) for N in NS for r in (r_hat, r_lb)}
+    _, e2_adj, _ = forecast(guided, pool, m, tuple(adjusted.values()))
+    e2_hat, e2_lb = ({N: e2_adj[adjusted[N, r]] for N in NS} for r in (r_hat, r_lb))
 
     rows = []
     for N in NS:

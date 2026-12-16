@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass, field
-from pathlib import Path
 
 import yaml
 
@@ -37,9 +36,16 @@ class Cell:
 
 def load_config(path) -> dict:
     with open(path) as f:
-        cfg = yaml.safe_load(f)
-    cfg["_path"] = str(Path(path))
-    return cfg
+        return yaml.safe_load(f)
+
+
+def n_chunks(cfg: dict) -> int:
+    T = int(cfg["trials_per_cell"])
+    return -(-T // int(cfg.get("chunk_size", T)))
+
+
+def chunk_name(cell_id: int, chunk: int) -> str:
+    return f"cell{cell_id:03d}_chunk{chunk:02d}.parquet"
 
 
 def expand_cells(cfg: dict) -> list[Cell]:

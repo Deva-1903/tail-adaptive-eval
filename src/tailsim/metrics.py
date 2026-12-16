@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import numpy as np
+from scipy.stats import beta
 
 
 def error_summary(err: np.ndarray) -> dict:
@@ -26,6 +27,11 @@ def wilson(k: int, n: int, z: float = 1.96):
     c = (p + z * z / (2 * n)) / den
     h = z * np.sqrt(p * (1 - p) / n + z * z / (4 * n * n)) / den
     return (c - h, c + h)
+
+
+def cp_lower(k: int, n: int, conf: float) -> float:
+    """One-sided Clopper-Pearson lower bound on a binomial share."""
+    return 0.0 if k == 0 else float(beta.ppf(1 - conf, k, n - k + 1))
 
 
 def paired_bootstrap(err_ref: np.ndarray, err_m: np.ndarray, B: int = 1000, seed: int = 0, level: float = 0.95,

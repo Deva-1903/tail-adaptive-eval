@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+from aggregate import load  # noqa: E402  (sibling script)
 from tailsim.metrics import wilson  # noqa: E402
 
 KEYS = ["config", "cell_id", "mixture", "eps", "sigma_z", "detect", "m", "k", "design", "estimator", "N"]
@@ -32,10 +33,7 @@ def main():
     ap.add_argument("--B", type=int, default=2000)
     ap.add_argument("--seed", type=int, default=0)
     a = ap.parse_args()
-    files = sorted(Path(a.raw_dir).glob("*.parquet"))
-    if not files:
-        sys.exit(f"no parquet files in {a.raw_dir}")
-    df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    df = load(Path(a.raw_dir))
     rng = np.random.default_rng(a.seed)
     rows = []
     for key, g in df.groupby(KEYS, dropna=False, sort=True):

@@ -27,10 +27,9 @@ import pandas as pd
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 from tailsim.config import expand_cells, load_config  # noqa: E402
 from tailsim.designs import SoftmaxDesign, draw, draw_softmax  # noqa: E402
-from tailsim.estimators import (e1_unweighted, e2_raw, e2_unstable, e3_weighted_quantile,  # noqa: E402
+from tailsim.estimators import (e1_unweighted, e2_guarded, e2_raw, e3_weighted_quantile,  # noqa: E402
                                 weighted_sample)
-from tailsim.pool import make_pool  # noqa: E402
-from tailsim.trial import trial_rngs  # noqa: E402
+from tailsim.trial import paired_trial  # noqa: E402
 
 CONFIG = "experiments/configs/main.yaml"
 TEMPS = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0, 16.0)
@@ -44,16 +43,14 @@ def forecasts(cell, y_pool, idx, w):
     e3 = e3_weighted_quantile(weighted_sample(idx, y_pool, w), cell.Ns)
     out = {}
     for N in cell.Ns:
-        guard = e2_unstable(info, cell.min_secant_ratio, N, cell.max_extrap_ratio)
-        out[N] = {"E1": e1[N][0], "E2": e3[N][0] if guard else e2r[N], "E3": e3[N][0],
+        q2, guard = e2_guarded(e2r, info, e3, N, cell.min_secant_ratio, cell.max_extrap_ratio)
+        out[N] = {"E1": e1[N][0], "E2": q2, "E3": e3[N][0],
                   "E1_degenerate": e1[N][1], "E2_guard": guard}
     return out
 
 
 def run_trial(t, cell, root):
-    rng_pool, rng_draw = trial_rngs(root, cell.cell_id, t)
-    pool = make_pool(rng_pool, cell.mix, cell.proxy, cell.n)
-    u = rng_draw.random(cell.m)
+    pool, u = paired_trial(cell, t, root)
     designs = {d.name: d for d in cell.designs}
     methods = []  # (method, design label, T, alpha, Draws)
     for name in ("uniform", "topk_a0.2"):
@@ -66,6 +63,7 @@ def run_trial(t, cell, root):
     for name, family, T, a, dr in methods:
         rare = pool.rare[dr.idx]
         f = forecasts(cell, pool.y, dr.idx, dr.w)
+        uniq, found, max_w = len(np.unique(dr.idx)), bool(rare.any()), float(dr.w.max())
         for N in cell.Ns:
             for est in ("E1", "E2", "E3"):
                 q = f[N][est]
@@ -73,8 +71,7 @@ def run_trial(t, cell, root):
                                  family=family, T=T, alpha=a, estimator=est, N=N, Qhat=q, Q=cell.Q[N],
                                  err=q - cell.Q[N], degenerate=f[N]["E1_degenerate"] if est == "E1" else False,
                                  guard=f[N]["E2_guard"] if est == "E2" else False,
-                                 uniq=len(np.unique(dr.idx)), found=bool(rare.any()),
-                                 max_w=float(dr.w.max())))
+                                 uniq=uniq, found=found, max_w=max_w))
     return rows
 
 

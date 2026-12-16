@@ -5,7 +5,7 @@ import numpy as np
 
 from .config import Cell
 from .designs import draw
-from .estimators import (e1_unweighted, e2_raw, e2_unstable, e3_weighted_quantile, extrap_ratio,
+from .estimators import (e1_unweighted, e2_guarded, e2_raw, e3_weighted_quantile, extrap_ratio,
                          kish_ess, weighted_sample)
 from .pool import make_pool, pool_quantile
 from .proxy import auroc, recall_at_k, spearman
@@ -16,10 +16,16 @@ def trial_rngs(root_seed: int, cell_id: int, trial: int):
     return np.random.default_rng(ss_pool), np.random.default_rng(ss_draw)
 
 
-def run_trial(cell: Cell, trial: int, root_seed: int) -> list[dict]:
+def paired_trial(cell: Cell, trial: int, root_seed: int):
+    """(pool, u) for one trial. u is shared by all designs (common random numbers). Every runner that
+    claims to use "the same seeds and pools as the main run" goes through here."""
     rng_pool, rng_draw = trial_rngs(root_seed, cell.cell_id, trial)
     pool = make_pool(rng_pool, cell.mix, cell.proxy, cell.n)
-    u = rng_draw.random(cell.m)  # common random numbers for all designs
+    return pool, rng_draw.random(cell.m)
+
+
+def run_trial(cell: Cell, trial: int, root_seed: int) -> list[dict]:
+    pool, u = paired_trial(cell, trial, root_seed)
 
     QU = {N: pool_quantile(pool.y_desc, N) for N in cell.Ns}
     # recall/AUROC are undefined (nan) when the pool has no rare task; such trials are kept
@@ -49,12 +55,12 @@ def run_trial(cell: Cell, trial: int, root_seed: int) -> list[dict]:
                        uniq=len(ws.y), ess=kish_ess(w), max_w=float(w.max()),
                        secant_ratio=info["secant_ratio"])
         for N in cell.Ns:
-            unstable = e2_unstable(info, cell.min_secant_ratio, N, cell.max_extrap_ratio)
+            q2, unstable = e2_guarded(e2r, info, e3, N, cell.min_secant_ratio, cell.max_extrap_ratio)
             base = dict(dshared, N=N, Q=cell.Q[N], QU=QU[N], n_above_Q=int((y_draws > cell.Q[N]).sum()),
                         extrap_ratio=extrap_ratio(info, N))
             rows.append(dict(base, **{**blank, "degenerate": e1[N][1]}, estimator="E1", Qhat=e1[N][0]))
             rows.append(dict(base, **{**blank, "guard": unstable}, estimator="E2",
-                             Qhat=e3[N][0] if unstable else e2r[N]))
+                             Qhat=q2))
             rows.append(dict(base, **{**blank, "guard": unstable}, estimator="E2raw", Qhat=e2r[N]))
             rows.append(dict(base, **{**blank, "resolved": e3[N][1]}, estimator="E3", Qhat=e3[N][0]))
     return rows
