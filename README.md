@@ -125,7 +125,7 @@ Other things worth knowing before reading the numbers:
   with a blind proxy at `eps = 1e-3`.
 - **Ablations** ([`figures/ablate/ablation_tables.md`](figures/ablate/ablation_tables.md)): a larger budget
   helps the weighted methods most (E2 RMSE 0.58 against 7.60 for the baseline at `m = 1000`); `K = 100` suits
-  sharp proxies and `K = 2000` over-predicts; the batch-adaptive design currently does worse than the fixed
+  sharp proxies and `K = 2000` over-predicts; the batch-adaptive design does worse than the fixed
   designs (E2 RMSE 4.91 against 0.87 at N = 50,000). With `K = 100` and a large budget the same few tasks
   are drawn again and again, so the top `k` draws are often one task and no line can be fitted (up to 91%
   of trials at `m = 1000`, `k = 5`). In those cells the guard fires every time and "E2" is simply E3.
