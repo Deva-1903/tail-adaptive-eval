@@ -10,7 +10,7 @@ case "${1:-}" in
   push)
     git rev-parse --short HEAD > VERSION 2>/dev/null || echo dev > VERSION
     rsync -az --delete \
-      --exclude .git --exclude results --exclude figures --exclude logs --exclude notes \
+      --exclude .git --exclude results --exclude figures --exclude logs --exclude notes --exclude tmp --exclude .claude \
       --exclude '*.pdf' --exclude __pycache__ --exclude '*.egg-info' --exclude .pytest_cache \
       ./ "$REMOTE:$RDIR/"
     echo "pushed $(cat VERSION) -> $REMOTE:$RDIR"
